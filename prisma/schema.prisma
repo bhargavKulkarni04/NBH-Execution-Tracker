@@ -20,6 +20,8 @@ model Brand {
   usedCredits   Int            @default(0)
   allowedModes  String         @default("BOTH") // FIXED | MOVING | BOTH
   status        String         @default("ACTIVE") // ACTIVE | SUSPENDED
+  canAssignAgencies   Boolean  @default(true)
+  canCreateFieldLinks Boolean  @default(false)
   planExpiresAt DateTime?
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
@@ -43,9 +45,16 @@ model Agency {
   pocName     String
   pocPhone    String
   pocEmail    String
-  city        String
-  status      String             @default("ACTIVE") // ACTIVE | SUSPENDED
-  createdAt   DateTime           @default(now())
+  city          String
+  status        String             @default("ACTIVE") // ACTIVE | SUSPENDED
+  loginId       String             @default("")
+  loginPassword String             @default("")
+  totalCredits  Int                @default(0)
+  usedCredits   Int                @default(0)
+  canWorkWithBrands    Boolean     @default(true)
+  canSubAssignAgencies Boolean     @default(false)
+  canCreateFieldLinks  Boolean     @default(true)
+  createdAt     DateTime           @default(now())
   updatedAt   DateTime           @updatedAt
   allocations AgencyAllocation[]
 }

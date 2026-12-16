@@ -25,7 +25,8 @@ export async function POST(req: Request) {
   try {
     const cookieStore = await cookies();
     const brandId = cookieStore.get("nbh_brand_id")?.value;
-    if (!brandId) {
+    const agencyId = cookieStore.get("nbh_agency_id")?.value;
+    if (!brandId && !agencyId) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
@@ -39,10 +40,14 @@ export async function POST(req: Request) {
 
     const campaign = await prisma.campaign.findUnique({
       where: { id: campaignId },
-      include: { creativeCodes: true },
+      include: { creativeCodes: true, allocations: true },
     });
 
-    if (!campaign || campaign.brandId !== brandId) {
+    const isOwnerBrand = brandId && campaign?.brandId === brandId;
+    const isAssignedAgency =
+      agencyId && campaign?.allocations.some((a) => a.agencyId === agencyId);
+
+    if (!campaign || (!isOwnerBrand && !isAssignedAgency)) {
       return NextResponse.json({ error: "Campaign not found" }, { status: 404 });
     }
 

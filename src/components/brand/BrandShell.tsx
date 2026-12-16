@@ -10,21 +10,26 @@ interface BrandShellProps {
   brandName: string;
   contactEmail: string;
   remainingCredits: number;
+  canAssignAgencies: boolean;
+  canCreateFieldLinks: boolean;
   children: React.ReactNode;
 }
-
-const navItems = [
-  { href: "/brand", label: "Overview", icon: LayoutDashboard, exact: true },
-  { href: "/brand/creatives", label: "Creative Generator", icon: QrCode },
-  { href: "/brand/agencies", label: "Agencies & Forward", icon: Users },
-];
 
 export function BrandShell({
   brandName,
   contactEmail,
   remainingCredits,
+  canAssignAgencies,
+  canCreateFieldLinks,
   children,
 }: BrandShellProps) {
+  const navItems = [
+    { href: "/brand", label: "Overview", icon: LayoutDashboard, exact: true },
+    { href: "/brand/creatives", label: "Creative Generator", icon: QrCode },
+    ...(canAssignAgencies
+      ? [{ href: "/brand/agencies", label: "Agencies & Forward", icon: Users }]
+      : []),
+  ];
   const pathname = usePathname();
   const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);

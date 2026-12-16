@@ -20,7 +20,7 @@ export default async function BrandsPage({
       orderBy: { createdAt: "desc" },
     }),
     prisma.assetType.findMany({ orderBy: { name: "asc" } }),
-    prisma.agency.findMany({ where: { status: "ACTIVE" }, orderBy: { name: "asc" } }),
+    prisma.agency.findMany({ orderBy: { createdAt: "desc" } }),
   ]);
 
   const formatted = brands.map((b) => ({
@@ -51,7 +51,18 @@ export default async function BrandsPage({
     <BrandsClient
       brands={formatted}
       assetTypes={assetTypes.map((a) => a.name)}
-      agencies={agencies.map((a) => ({ id: a.id, name: a.name }))}
+      agencies={agencies.map((a) => ({
+        id: a.id,
+        name: a.name,
+        pocName: a.pocName,
+        pocPhone: a.pocPhone,
+        pocEmail: a.pocEmail,
+        city: a.city,
+        loginId: a.loginId,
+        loginPassword: a.loginPassword,
+        totalCredits: a.totalCredits,
+        status: a.status,
+      }))}
       openCreateOnLoad={sp.new === "1"}
     />
   );

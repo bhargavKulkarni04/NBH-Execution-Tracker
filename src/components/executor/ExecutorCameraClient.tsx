@@ -1,0 +1,165 @@
+"use client";
+
+import React, { useEffect, useRef, useState } from "react";
+import { Camera, MapPin, CheckCircle2, RotateCcw } from "lucide-react";
+import { Button } from "@/components/ui/primitives";
+
+export function ExecutorCameraClient({
+  token,
+  executorName,
+  campaignName,
+  brandName,
+  assetType,
+  targetUnits,
+  uploadedCount,
+}: {
+  token: string;
+  executorName: string;
+  campaignName: string;
+  brandName: string;
+  assetType: string;
+  targetUnits: number;
+  uploadedCount: number;
+}) {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const [gps, setGps] = useState<{ lat: number; lng: number; acc: number } | null>(null);
+  const [gpsError, setGpsError] = useState("");
+  const [creativeCode, setCreativeCode] = useState("");
+  const [capturedUrl, setCapturedUrl] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [doneCount, setDoneCount] = useState(uploadedCount);
+  const [message, setMessage] = useState("");
+
+  useEffect(() => {
+    let stream: MediaStream | null = null;
+    navigator.mediaDevices
+      ?.getUserMedia({ video: { facingMode: "environment" }, audio: false })
+      .then((s) => {
+        stream = s;
+        if (videoRef.current) videoRef.current.srcObject = s;
+      })
+      .catch(() => setGpsError("Camera permission required. Open in Chrome and allow camera."));
+
+    if (navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        (pos) =>
+          setGps({
+            lat: pos.coords.latitude,
+            lng: pos.coords.longitude,
+            acc: Math.round(pos.coords.accuracy),
+          }),
+        () => setGpsError("GPS permission required for proof verification."),
+        { enableHighAccuracy: true }
+      );
+    }
+
+    return () => {
+      stream?.getTracks().forEach((t) => t.stop());
+    };
+  }, []);
+
+  const handleCapture = () => {
+    const video = videoRef.current;
+    if (!video) return;
+    const canvas = document.createElement("canvas");
+    canvas.width = video.videoWidth || 1280;
+    canvas.height = video.videoHeight || 720;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    setCapturedUrl(canvas.toDataURL("image/jpeg", 0.85));
+  };
+
+  const handleSubmit = async () => {
+    if (!capturedUrl) return;
+    setSubmitting(true);
+    setMessage("");
+    try {
+      const res = await fetch("/api/capture", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          token,
+          imageDataUrl: capturedUrl,
+          gpsLat: gps?.lat ?? 0,
+          gpsLng: gps?.lng ?? 0,
+          gpsAccuracy: gps?.acc ?? 50,
+          creativeCode,
+        }),
+      });
+      if (res.ok) {
+        setDoneCount((c) => c + 1);
+        setCapturedUrl(null);
+        setCreativeCode("");
+        setMessage("Proof uploaded & verified!");
+      } else {
+        setMessage("Upload failed. Please retry.");
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-[#09090B] text-white flex flex-col justify-between p-4 max-w-md mx-auto">
+      <div className="space-y-2">
+        <div className="flex items-center justify-between">
+          <span className="text-xs font-semibold text-[#FD3752]">{brandName}</span>
+          <span className="text-xs font-mono-tabular text-zinc-300">
+            {doneCount} / {targetUnits} done
+          </span>
+        </div>
+        <h1 className="text-base font-bold">{campaignName}</h1>
+        <p className="text-xs text-zinc-400">
+          {executorName} · {assetType} ·{" "}
+          {gps ? (
+            <span className="text-emerald-400 inline-flex items-center gap-1">
+              <MapPin className="w-3 h-3" /> GPS Locked (±{gps.acc}m)
+            </span>
+          ) : (
+            <span className="text-amber-400">Acquiring GPS...</span>
+          )}
+        </p>
+        {gpsError && <p className="text-xs text-red-400">{gpsError}</p>}
+        {message && (
+          <p className="text-xs text-emerald-400 flex items-center gap-1">
+            <CheckCircle2 className="w-3.5 h-3.5" /> {message}
+          </p>
+        )}
+      </div>
+
+      <div className="my-4 rounded-xl overflow-hidden border border-zinc-800 bg-black aspect-[3/4] flex items-center justify-center">
+        {capturedUrl ? (
+          <img src={capturedUrl} alt="Captured" className="w-full h-full object-cover" />
+        ) : (
+          <video ref={videoRef} autoPlay playsInline muted className="w-full h-full object-cover" />
+        )}
+      </div>
+
+      <div className="space-y-3">
+        <input
+          type="text"
+          placeholder="Unique Code on Poster (e.g. NBH-7K3M9Q)"
+          value={creativeCode}
+          onChange={(e) => setCreativeCode(e.target.value.toUpperCase())}
+          className="w-full h-10 px-3 text-sm font-mono-tabular bg-zinc-900 border border-zinc-700 rounded-md text-white placeholder:text-zinc-500"
+        />
+
+        {capturedUrl ? (
+          <div className="grid grid-cols-2 gap-2">
+            <Button variant="outline" onClick={() => setCapturedUrl(null)}>
+              <RotateCcw className="w-4 h-4" /> Retake
+            </Button>
+            <Button variant="primary" disabled={submitting} onClick={handleSubmit}>
+              {submitting ? "Uploading..." : "Submit Proof"}
+            </Button>
+          </div>
+        ) : (
+          <Button variant="primary" size="lg" className="w-full h-12" onClick={handleCapture}>
+            <Camera className="w-5 h-5" /> Capture Live Photo
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}

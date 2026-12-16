@@ -2,8 +2,9 @@
 
 import React, { useState, useMemo } from "react";
 import Link from "next/link";
-import { Search, QrCode, Users } from "lucide-react";
-import { Card, StatusBadge, Button } from "@/components/ui/primitives";
+import { useRouter } from "next/navigation";
+import { Search, QrCode, Users, Plus } from "lucide-react";
+import { Card, StatusBadge, Button, Modal } from "@/components/ui/primitives";
 import { formatDate } from "@/lib/utils";
 
 interface CampaignRow {
@@ -22,23 +23,65 @@ export function BrandOverviewClient({
   brandName,
   planName,
   totalCredits,
+  remainingCredits,
+  assetTypes,
   totalCodesIssued,
   totalVerified,
+  canAssignAgencies,
   campaigns,
 }: {
   brandName: string;
   planName: string;
   totalCredits: number;
+  remainingCredits: number;
+  assetTypes: string[];
   totalCodesIssued: number;
   totalVerified: number;
+  canAssignAgencies: boolean;
   campaigns: CampaignRow[];
 }) {
+  const router = useRouter();
   const [search, setSearch] = useState("");
   const [assetFilter, setAssetFilter] = useState("ALL");
   const [agencyFilter, setAgencyFilter] = useState("ALL");
   const [statusFilter, setStatusFilter] = useState("ALL");
+  const [createOpen, setCreateOpen] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState("");
+  const [newCamp, setNewCamp] = useState({
+    name: "",
+    assetType: assetTypes[0] ?? "Auto hood",
+    trackingMode: "MOVING",
+    totalTarget: Math.min(100, Math.max(1, remainingCredits)),
+    startDate: "2026-12-16",
+    endDate: "2027-01-16",
+  });
 
-  const assetTypes = Array.from(new Set(campaigns.map((c) => c.assetType)));
+  const handleCreateCampaign = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSubmitting(true);
+    setError("");
+    try {
+      const res = await fetch("/api/brand/campaigns", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...newCamp,
+          totalTarget: Number(newCamp.totalTarget),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to create campaign");
+      setCreateOpen(false);
+      router.refresh();
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Failed to create campaign");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const filterAssetTypes = Array.from(new Set(campaigns.map((c) => c.assetType)));
   const allAgencies = Array.from(
     new Map(
       campaigns.flatMap((c) => c.agencies).map((a) => [a.id, a.name])
@@ -68,18 +111,26 @@ export function BrandOverviewClient({
           </p>
         </div>
         <div className="flex items-center gap-2">
+          {remainingCredits > 0 && (
+            <Button variant="primary" size="sm" onClick={() => setCreateOpen(true)}>
+              <Plus className="w-3.5 h-3.5" />
+              <span>New Campaign ({remainingCredits} credits left)</span>
+            </Button>
+          )}
           <Link href="/brand/creatives">
-            <Button variant="primary" size="sm">
+            <Button variant="outline" size="sm">
               <QrCode className="w-3.5 h-3.5" />
               <span>Generate Coded Creatives</span>
             </Button>
           </Link>
-          <Link href="/brand/agencies">
-            <Button variant="outline" size="sm">
-              <Users className="w-3.5 h-3.5" />
-              <span>Assign Agency</span>
-            </Button>
-          </Link>
+          {canAssignAgencies && (
+            <Link href="/brand/agencies">
+              <Button variant="outline" size="sm">
+                <Users className="w-3.5 h-3.5" />
+                <span>Assign Agency</span>
+              </Button>
+            </Link>
+          )}
         </div>
       </div>
 
@@ -136,7 +187,7 @@ export function BrandOverviewClient({
               className="h-8 px-2.5 text-xs bg-white border border-[#E4E4E7] rounded-md cursor-pointer"
             >
               <option value="ALL">All Asset Types</option>
-              {assetTypes.map((a) => (
+              {filterAssetTypes.map((a) => (
                 <option key={a} value={a}>{a}</option>
               ))}
             </select>
@@ -220,6 +271,97 @@ export function BrandOverviewClient({
           </table>
         </div>
       </Card>
+
+      <Modal
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+        title="Create Campaign & Allocate Asset Credits"
+        subtitle={`You have ${remainingCredits.toLocaleString()} credits available to split across OOH assets.`}
+      >
+        <form onSubmit={handleCreateCampaign} className="space-y-3.5">
+          {error && <p className="text-xs text-[#DC2626] bg-[#FEE2E2] p-2 rounded">{error}</p>}
+          <div>
+            <label className="block text-xs font-medium text-[#18181B] mb-1">Campaign Name</label>
+            <input
+              required
+              placeholder="e.g., Q1 Auto & Bus Drive"
+              value={newCamp.name}
+              onChange={(e) => setNewCamp({ ...newCamp, name: e.target.value })}
+              className="w-full h-9 px-3 text-sm border border-[#E4E4E7] rounded-md"
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-[#18181B] mb-1">OOH Asset Type</label>
+              <select
+                value={newCamp.assetType}
+                onChange={(e) => setNewCamp({ ...newCamp, assetType: e.target.value })}
+                className="w-full h-9 px-2.5 text-sm border border-[#E4E4E7] rounded-md bg-white"
+              >
+                {(assetTypes.length > 0
+                  ? assetTypes
+                  : ["Auto hood", "Cab headrest", "Billboard", "Bus", "Train", "Shop board"]
+                ).map((a) => (
+                  <option key={a} value={a}>{a}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-[#18181B] mb-1">
+                Credits to Use (Max {remainingCredits})
+              </label>
+              <input
+                type="number"
+                min={1}
+                max={remainingCredits}
+                required
+                value={newCamp.totalTarget}
+                onChange={(e) => setNewCamp({ ...newCamp, totalTarget: Number(e.target.value) })}
+                className="w-full h-9 px-3 text-sm font-mono-tabular border border-[#E4E4E7] rounded-md"
+              />
+            </div>
+          </div>
+          <div className="grid grid-cols-3 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-[#18181B] mb-1">Mode</label>
+              <select
+                value={newCamp.trackingMode}
+                onChange={(e) => setNewCamp({ ...newCamp, trackingMode: e.target.value })}
+                className="w-full h-9 px-2.5 text-sm border border-[#E4E4E7] rounded-md bg-white"
+              >
+                <option value="MOVING">Moving / Transit</option>
+                <option value="FIXED">Fixed OOH</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-[#18181B] mb-1">Start Date</label>
+              <input
+                type="date"
+                value={newCamp.startDate}
+                onChange={(e) => setNewCamp({ ...newCamp, startDate: e.target.value })}
+                className="w-full h-9 px-2.5 text-sm border border-[#E4E4E7] rounded-md"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-[#18181B] mb-1">End Date</label>
+              <input
+                type="date"
+                value={newCamp.endDate}
+                onChange={(e) => setNewCamp({ ...newCamp, endDate: e.target.value })}
+                className="w-full h-9 px-2.5 text-sm border border-[#E4E4E7] rounded-md"
+              />
+            </div>
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="outline" onClick={() => setCreateOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="primary" disabled={submitting}>
+              {submitting ? "Creating..." : "Create Campaign"}
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

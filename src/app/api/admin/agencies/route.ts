@@ -8,6 +8,12 @@ const createAgencySchema = z.object({
   pocPhone: z.string().min(6),
   pocEmail: z.string().email(),
   city: z.string().min(2),
+  loginId: z.string().optional(),
+  loginPassword: z.string().optional(),
+  totalCredits: z.number().int().min(0).optional(),
+  canWorkWithBrands: z.boolean().optional(),
+  canSubAssignAgencies: z.boolean().optional(),
+  canCreateFieldLinks: z.boolean().optional(),
 });
 
 const patchAgencySchema = z.object({
@@ -29,7 +35,22 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
     }
 
-    const agency = await prisma.agency.create({ data: parsed.data });
+    const d = parsed.data;
+    const agency = await prisma.agency.create({
+      data: {
+        name: d.name,
+        pocName: d.pocName,
+        pocPhone: d.pocPhone,
+        pocEmail: d.pocEmail,
+        city: d.city,
+        loginId: d.loginId || d.pocEmail,
+        loginPassword: d.loginPassword || "",
+        totalCredits: d.totalCredits ?? 0,
+        canWorkWithBrands: d.canWorkWithBrands ?? true,
+        canSubAssignAgencies: d.canSubAssignAgencies ?? false,
+        canCreateFieldLinks: d.canCreateFieldLinks ?? true,
+      },
+    });
     await prisma.auditLog.create({
       data: {
         actor: "Super Admin (NBH)",
@@ -129,5 +150,31 @@ export async function PATCH(req: Request) {
   } catch (err) {
     console.error(err);
     return NextResponse.json({ error: "Failed to update agency" }, { status: 500 });
+  }
+}
+
+export async function DELETE(req: Request) {
+  try {
+    const { searchParams } = new URL(req.url);
+    const id = searchParams.get("id");
+    if (!id) return NextResponse.json({ error: "Missing id" }, { status: 400 });
+
+    const existing = await prisma.agency.findUnique({ where: { id } });
+    if (!existing) return NextResponse.json({ error: "Agency not found" }, { status: 404 });
+
+    await prisma.agency.delete({ where: { id } });
+    await prisma.auditLog.create({
+      data: {
+        actor: "Super Admin (NBH)",
+        action: "DELETE_AGENCY",
+        entityType: "Agency",
+        entityId: id,
+        details: `Deleted agency ${existing.name}`,
+      },
+    });
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    console.error(err);
+    return NextResponse.json({ error: "Failed to delete agency" }, { status: 500 });
   }
 }

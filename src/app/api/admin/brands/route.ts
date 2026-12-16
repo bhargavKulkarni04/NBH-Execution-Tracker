@@ -12,6 +12,16 @@ const createBrandSchema = z.object({
   loginPassword: z.string().min(4),
   totalCredits: z.number().int().min(1),
   allowedModes: z.enum(["FIXED", "MOVING", "BOTH"]),
+  canAssignAgencies: z.boolean().optional(),
+  canCreateFieldLinks: z.boolean().optional(),
+  assetGrants: z
+    .array(
+      z.object({
+        assetType: z.string().min(1),
+        credits: z.number().int().min(1),
+      })
+    )
+    .optional(),
   // Combined Campaign / Asset Grant fields
   grantCampaign: z.boolean().optional(),
   campaignName: z.string().optional(),
@@ -46,6 +56,11 @@ export async function POST(req: Request) {
     }
 
     const d = parsed.data;
+    const grants = d.assetGrants?.filter((g) => g.credits > 0) ?? [];
+    const computedTotal =
+      grants.length > 0
+        ? grants.reduce((sum, g) => sum + g.credits, 0)
+        : d.totalCredits;
 
     const brand = await prisma.brand.create({
       data: {
@@ -56,9 +71,11 @@ export async function POST(req: Request) {
         planName: d.planName,
         loginId: d.loginId,
         loginPassword: d.loginPassword,
-        totalCredits: d.totalCredits,
-        usedCredits: d.grantCampaign ? d.totalCredits : 0,
+        totalCredits: computedTotal,
+        usedCredits: grants.length > 0 || d.grantCampaign ? computedTotal : 0,
         allowedModes: d.allowedModes,
+        canAssignAgencies: d.canAssignAgencies ?? true,
+        canCreateFieldLinks: d.canCreateFieldLinks ?? false,
         planExpiresAt: d.endDate
           ? new Date(d.endDate)
           : new Date(Date.now() + 90 * 24 * 60 * 60 * 1000),
@@ -68,13 +85,50 @@ export async function POST(req: Request) {
     await prisma.creditLedger.create({
       data: {
         brandId: brand.id,
-        delta: d.totalCredits,
+        delta: computedTotal,
         reason: `${d.planName} Plan Activated`,
         actor: "Super Admin (NBH)",
       },
     });
 
-    if (d.grantCampaign && d.campaignName && d.assetType) {
+    if (grants.length > 0) {
+      for (const g of grants) {
+        const campaign = await prisma.campaign.create({
+          data: {
+            name: d.campaignName ? `${d.campaignName} — ${g.assetType}` : `${brand.name} — ${g.assetType}`,
+            brandId: brand.id,
+            assetType: g.assetType,
+            trackingMode: d.trackingMode ?? "MOVING",
+            totalTarget: g.credits,
+            startDate: d.startDate ? new Date(d.startDate) : new Date(),
+            endDate: d.endDate
+              ? new Date(d.endDate)
+              : new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+            referenceCreativeUrl: d.referenceCreativeUrl || "",
+            geofenceRadius: d.geofenceRadius ?? 150,
+            requirePlateOcr: d.requirePlateOcr ?? true,
+            createdBy: "Super Admin (NBH)",
+          },
+        });
+        await prisma.creditLedger.create({
+          data: {
+            brandId: brand.id,
+            delta: -g.credits,
+            reason: `Granted Task: ${campaign.name}`,
+            actor: "Super Admin (NBH)",
+          },
+        });
+        if (d.agencyId) {
+          await prisma.agencyAllocation.create({
+            data: {
+              campaignId: campaign.id,
+              agencyId: d.agencyId,
+              allocatedUnits: g.credits,
+            },
+          });
+        }
+      }
+    } else if (d.grantCampaign && d.campaignName && d.assetType) {
       const campaign = await prisma.campaign.create({
         data: {
           name: d.campaignName,
@@ -213,5 +267,31 @@ export async function PATCH(req: Request) {
   } catch (err) {
     console.error(err);
     return NextResponse.json({ error: "Failed to update brand" }, { status: 500 });
+  }
+}
+
+export async function DELETE(req: Request) {
+  try {
+    const { searchParams } = new URL(req.url);
+    const id = searchParams.get("id");
+    if (!id) return NextResponse.json({ error: "Missing id" }, { status: 400 });
+
+    const existing = await prisma.brand.findUnique({ where: { id } });
+    if (!existing) return NextResponse.json({ error: "Brand not found" }, { status: 404 });
+
+    await prisma.brand.delete({ where: { id } });
+    await prisma.auditLog.create({
+      data: {
+        actor: "Super Admin (NBH)",
+        action: "DELETE_BRAND",
+        entityType: "Brand",
+        entityId: id,
+        details: `Deleted brand ${existing.name}`,
+      },
+    });
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    console.error(err);
+    return NextResponse.json({ error: "Failed to delete brand" }, { status: 500 });
   }
 }

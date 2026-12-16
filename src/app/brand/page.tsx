@@ -11,19 +11,22 @@ export default async function BrandOverviewPage() {
   const brandId = cookieStore.get("nbh_brand_id")?.value;
   if (!brandId) redirect("/brand-login");
 
-  const brand = await prisma.brand.findUnique({
-    where: { id: brandId },
-    include: {
-      campaigns: {
-        include: {
-          allocations: { include: { agency: true } },
-          creativeCodes: true,
-          submissions: true,
+  const [brand, assetTypesList] = await Promise.all([
+    prisma.brand.findUnique({
+      where: { id: brandId },
+      include: {
+        campaigns: {
+          include: {
+            allocations: { include: { agency: true } },
+            creativeCodes: true,
+            submissions: true,
+          },
+          orderBy: { createdAt: "desc" },
         },
-        orderBy: { createdAt: "desc" },
       },
-    },
-  });
+    }),
+    prisma.assetType.findMany({ orderBy: { name: "asc" } }),
+  ]);
 
   if (!brand) redirect("/brand-login");
 
@@ -45,8 +48,11 @@ export default async function BrandOverviewPage() {
       brandName={brand.name}
       planName={brand.planName}
       totalCredits={brand.totalCredits}
+      remainingCredits={Math.max(0, brand.totalCredits - brand.usedCredits)}
+      assetTypes={assetTypesList.map((a) => a.name)}
       totalCodesIssued={totalCodesIssued}
       totalVerified={totalVerified}
+      canAssignAgencies={brand.canAssignAgencies}
       campaigns={brand.campaigns.map((c) => ({
         id: c.id,
         name: c.name,

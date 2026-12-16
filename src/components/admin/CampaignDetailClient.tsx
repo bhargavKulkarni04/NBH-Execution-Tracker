@@ -155,11 +155,13 @@ export function CampaignDetailClient({
       {/* Reference Creative + Stats */}
       <Card className="p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div className="flex items-center gap-4">
-          <img
-            src={campaign.referenceCreativeUrl}
-            alt="Reference Creative"
-            className="w-20 h-16 rounded-md object-cover border border-[#E4E4E7]"
-          />
+          {campaign.referenceCreativeUrl && (
+            <img
+              src={campaign.referenceCreativeUrl}
+              alt="Reference Creative"
+              className="w-20 h-16 rounded-md object-cover border border-[#E4E4E7]"
+            />
+          )}
           <div>
             <p className="text-xs font-semibold text-[#18181B]">Reference Creative & Rules</p>
             <p className="text-xs text-[#52525B] mt-0.5">

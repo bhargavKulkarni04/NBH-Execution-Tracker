@@ -28,6 +28,8 @@ export default async function BrandLayout({
       brandName={brand.name}
       contactEmail={brand.contactEmail}
       remainingCredits={Math.max(0, brand.totalCredits - brand.usedCredits)}
+      canAssignAgencies={brand.canAssignAgencies}
+      canCreateFieldLinks={brand.canCreateFieldLinks}
     >
       {children}
     </BrandShell>

@@ -21,6 +21,14 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
+    const brand = await prisma.brand.findUnique({ where: { id: brandId } });
+    if (!brand || !brand.canAssignAgencies) {
+      return NextResponse.json(
+        { error: "Super Admin has not enabled Agency assignment for your Brand." },
+        { status: 403 }
+      );
+    }
+
     const body = await req.json();
     const parsed = assignSchema.safeParse(body);
     if (!parsed.success) {
@@ -90,6 +98,14 @@ export async function PATCH(req: Request) {
     const cookieStore = await cookies();
     const brandId = cookieStore.get("nbh_brand_id")?.value;
     if (!brandId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+    const brand = await prisma.brand.findUnique({ where: { id: brandId } });
+    if (!brand || !brand.canAssignAgencies) {
+      return NextResponse.json(
+        { error: "Super Admin has not enabled Agency assignment for your Brand." },
+        { status: 403 }
+      );
+    }
 
     const body = await req.json();
     const id = String(body.id ?? "");
