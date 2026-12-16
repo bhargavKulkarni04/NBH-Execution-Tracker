@@ -1,0 +1,180 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Brand {
+  id            String         @id @default(cuid())
+  name          String
+  contactName   String
+  contactEmail  String
+  contactPhone  String
+  planName      String         @default("Standard")
+  loginId       String         @default("")
+  loginPassword String         @default("")
+  totalCredits  Int            @default(0)
+  usedCredits   Int            @default(0)
+  allowedModes  String         @default("BOTH") // FIXED | MOVING | BOTH
+  status        String         @default("ACTIVE") // ACTIVE | SUSPENDED
+  planExpiresAt DateTime?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  campaigns     Campaign[]
+  creditLedger  CreditLedger[]
+}
+
+model CreditLedger {
+  id        String   @id @default(cuid())
+  brandId   String
+  brand     Brand    @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  delta     Int
+  reason    String
+  actor     String   @default("Super Admin (NBH)")
+  createdAt DateTime @default(now())
+}
+
+model Agency {
+  id          String             @id @default(cuid())
+  name        String
+  pocName     String
+  pocPhone    String
+  pocEmail    String
+  city        String
+  status      String             @default("ACTIVE") // ACTIVE | SUSPENDED
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+  allocations AgencyAllocation[]
+}
+
+model Site {
+  id             String       @id @default(cuid())
+  name           String
+  address        String
+  city           String
+  zone           String       @default("Central")
+  lat            Float
+  lng            Float
+  geofenceRadius Int          @default(150)
+  createdAt      DateTime     @default(now())
+  submissions    Submission[]
+}
+
+model Campaign {
+  id                   String             @id @default(cuid())
+  name                 String
+  brandId              String
+  brand                Brand              @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  assetType            String // Auto Branding | Standee | Noticeboard | Gate Banner | Lift Poster
+  trackingMode         String             @default("FIXED") // FIXED | MOVING
+  totalTarget          Int
+  startDate            DateTime
+  endDate              DateTime
+  referenceCreativeUrl String
+  geofenceRadius       Int                @default(150)
+  autoApproveThreshold Int                @default(85)
+  requirePlateOcr      Boolean            @default(false)
+  status               String             @default("ACTIVE") // ACTIVE | PAUSED | COMPLETED
+  createdBy            String             @default("Super Admin (NBH)")
+  createdAt            DateTime           @default(now())
+  updatedAt            DateTime           @updatedAt
+  allocations          AgencyAllocation[]
+  submissions          Submission[]
+  creativeCodes        CreativeCode[]
+}
+
+model AgencyAllocation {
+  id              String           @id @default(cuid())
+  campaignId      String
+  campaign        Campaign         @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  agencyId        String
+  agency          Agency           @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  allocatedUnits  Int
+  status          String           @default("ACTIVE")
+  createdAt       DateTime         @default(now())
+  supervisorLinks SupervisorLink[]
+  executorLinks   ExecutorLink[]
+}
+
+model SupervisorLink {
+  id             String           @id @default(cuid())
+  allocationId   String
+  allocation     AgencyAllocation @relation(fields: [allocationId], references: [id], onDelete: Cascade)
+  supervisorName String
+  phone          String
+  token          String           @unique
+  isActive       Boolean          @default(true)
+  createdAt      DateTime         @default(now())
+  executorLinks  ExecutorLink[]
+}
+
+model ExecutorLink {
+  id               String           @id @default(cuid())
+  allocationId     String
+  allocation       AgencyAllocation @relation(fields: [allocationId], references: [id], onDelete: Cascade)
+  supervisorLinkId String?
+  supervisorLink   SupervisorLink?  @relation(fields: [supervisorLinkId], references: [id], onDelete: SetNull)
+  executorName     String
+  executorPhone    String
+  token            String           @unique
+  targetUnits      Int              @default(50)
+  isActive         Boolean          @default(true)
+  createdAt        DateTime         @default(now())
+  submissions      Submission[]
+}
+
+model Submission {
+  id                String       @id @default(cuid())
+  campaignId        String
+  campaign          Campaign     @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  executorLinkId    String
+  executorLink      ExecutorLink @relation(fields: [executorLinkId], references: [id], onDelete: Cascade)
+  siteId            String?
+  site              Site?        @relation(fields: [siteId], references: [id], onDelete: SetNull)
+  assetIdentifier   String? // e.g., KA-01-AB-1234 for Auto
+  imageUrl          String
+  phash             String
+  gpsLat            Float
+  gpsLng            Float
+  gpsAccuracy       Float        @default(20)
+  distanceMeters    Float        @default(0)
+  aiScore           Int          @default(90)
+  aiFlags           String       @default("[]") // JSON array of flag strings
+  duplicateMatchUrl String?
+  status            String       @default("FLAGGED") // AUTO_APPROVED | FLAGGED | APPROVED | REJECTED
+  rejectionReason   String?
+  reviewedBy        String?
+  reviewedAt        DateTime?
+  capturedAt        DateTime     @default(now())
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actor      String
+  action     String
+  entityType String
+  entityId   String
+  details    String
+  createdAt  DateTime @default(now())
+}
+
+model AssetType {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  category  String // Transit media | Outdoor | Retail and POSM
+  createdAt DateTime @default(now())
+}
+
+model CreativeCode {
+  id           String   @id @default(cuid())
+  campaignId   String
+  campaign     Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  code         String   @unique
+  prefix       String
+  status       String   @default("ISSUED") // ISSUED | USED | VOID
+  submissionId String?
+  createdAt    DateTime @default(now())
+}
