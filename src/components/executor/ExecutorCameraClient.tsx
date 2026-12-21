@@ -1,8 +1,19 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { Camera, MapPin, CheckCircle2, RotateCcw } from "lucide-react";
-import { Button } from "@/components/ui/primitives";
+import { useRouter } from "next/navigation";
+import { Camera, MapPin, CheckCircle2, RotateCcw, AlertTriangle } from "lucide-react";
+import { Button, StatusBadge } from "@/components/ui/primitives";
+import { formatDateTime } from "@/lib/utils";
+
+interface RecentSub {
+  id: string;
+  code: string;
+  status: string;
+  rejectionReason: string | null;
+  imageUrl: string;
+  capturedAt: string;
+}
 
 export function ExecutorCameraClient({
   token,
@@ -12,6 +23,7 @@ export function ExecutorCameraClient({
   assetType,
   targetUnits,
   uploadedCount,
+  recentSubmissions,
 }: {
   token: string;
   executorName: string;
@@ -20,25 +32,39 @@ export function ExecutorCameraClient({
   assetType: string;
   targetUnits: number;
   uploadedCount: number;
+  recentSubmissions: RecentSub[];
 }) {
+  const router = useRouter();
   const videoRef = useRef<HTMLVideoElement>(null);
   const [gps, setGps] = useState<{ lat: number; lng: number; acc: number } | null>(null);
-  const [gpsError, setGpsError] = useState("");
+  const [cameraError, setCameraError] = useState("");
+  const [isWhatsAppWebView, setIsWhatsAppWebView] = useState(false);
   const [creativeCode, setCreativeCode] = useState("");
   const [capturedUrl, setCapturedUrl] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [doneCount, setDoneCount] = useState(uploadedCount);
   const [message, setMessage] = useState("");
+  const [errorMsg, setErrorMsg] = useState("");
 
   useEffect(() => {
+    if (typeof navigator !== "undefined" && /WhatsApp/i.test(navigator.userAgent)) {
+      setIsWhatsAppWebView(true);
+    }
+
     let stream: MediaStream | null = null;
-    navigator.mediaDevices
-      ?.getUserMedia({ video: { facingMode: "environment" }, audio: false })
-      .then((s) => {
-        stream = s;
-        if (videoRef.current) videoRef.current.srcObject = s;
-      })
-      .catch(() => setGpsError("Camera permission required. Open in Chrome and allow camera."));
+    if (navigator.mediaDevices?.getUserMedia) {
+      navigator.mediaDevices
+        .getUserMedia({ video: { facingMode: "environment" }, audio: false })
+        .then((s) => {
+          stream = s;
+          if (videoRef.current) videoRef.current.srcObject = s;
+        })
+        .catch(() =>
+          setCameraError("Camera blocked or unavailable. Allow camera access in Chrome.")
+        );
+    } else {
+      setCameraError("Live camera requires HTTPS or localhost in Chrome.");
+    }
 
     if (navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
@@ -48,7 +74,7 @@ export function ExecutorCameraClient({
             lng: pos.coords.longitude,
             acc: Math.round(pos.coords.accuracy),
           }),
-        () => setGpsError("GPS permission required for proof verification."),
+        () => {},
         { enableHighAccuracy: true }
       );
     }
@@ -60,7 +86,10 @@ export function ExecutorCameraClient({
 
   const handleCapture = () => {
     const video = videoRef.current;
-    if (!video) return;
+    if (!video || !video.videoWidth) {
+      setErrorMsg("Camera stream is not active yet.");
+      return;
+    }
     const canvas = document.createElement("canvas");
     canvas.width = video.videoWidth || 1280;
     canvas.height = video.videoHeight || 720;
@@ -68,12 +97,14 @@ export function ExecutorCameraClient({
     if (!ctx) return;
     ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
     setCapturedUrl(canvas.toDataURL("image/jpeg", 0.85));
+    setErrorMsg("");
   };
 
   const handleSubmit = async () => {
     if (!capturedUrl) return;
     setSubmitting(true);
     setMessage("");
+    setErrorMsg("");
     try {
       const res = await fetch("/api/capture", {
         method: "POST",
@@ -87,31 +118,44 @@ export function ExecutorCameraClient({
           creativeCode,
         }),
       });
+      const data = await res.json();
       if (res.ok) {
         setDoneCount((c) => c + 1);
         setCapturedUrl(null);
         setCreativeCode("");
-        setMessage("Proof uploaded & verified!");
+        setMessage("Proof uploaded & synced!");
+        router.refresh();
       } else {
-        setMessage("Upload failed. Please retry.");
+        setErrorMsg(data.error || "Upload failed. Please retry.");
       }
+    } catch {
+      setErrorMsg("Network error. Please retry.");
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-[#09090B] text-white flex flex-col justify-between p-4 max-w-md mx-auto">
-      <div className="space-y-2">
-        <div className="flex items-center justify-between">
-          <span className="text-xs font-semibold text-[#FD3752]">{brandName}</span>
-          <span className="text-xs font-mono-tabular text-zinc-300">
-            {doneCount} / {targetUnits} done
-          </span>
+    <div className="min-h-screen bg-[#09090B] text-white flex flex-col p-4 max-w-md mx-auto space-y-4">
+      <div className="flex items-center justify-between border-b border-zinc-800 pb-3">
+        <img src="/images/nbh-logo.png" alt="NoBrokerHood" className="h-7 w-auto bg-white rounded px-1.5 py-0.5" />
+        <span className="text-xs font-mono-tabular text-zinc-300">
+          {doneCount} / {targetUnits} done
+        </span>
+      </div>
+
+      {isWhatsAppWebView && (
+        <div className="p-2.5 rounded-md bg-amber-500/15 border border-amber-500/30 text-amber-200 text-xs flex items-start gap-2">
+          <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+          <span>Opened inside WhatsApp. Tap <strong>⋮ → Open in Chrome</strong> for reliable camera & GPS.</span>
         </div>
+      )}
+
+      <div className="space-y-1">
+        <p className="text-xs font-semibold text-[#FD3752]">{brandName} · {assetType}</p>
         <h1 className="text-base font-bold">{campaignName}</h1>
         <p className="text-xs text-zinc-400">
-          {executorName} · {assetType} ·{" "}
+          {executorName} ·{" "}
           {gps ? (
             <span className="text-emerald-400 inline-flex items-center gap-1">
               <MapPin className="w-3 h-3" /> GPS Locked (±{gps.acc}m)
@@ -120,20 +164,27 @@ export function ExecutorCameraClient({
             <span className="text-amber-400">Acquiring GPS...</span>
           )}
         </p>
-        {gpsError && <p className="text-xs text-red-400">{gpsError}</p>}
-        {message && (
-          <p className="text-xs text-emerald-400 flex items-center gap-1">
-            <CheckCircle2 className="w-3.5 h-3.5" /> {message}
-          </p>
-        )}
       </div>
 
-      <div className="my-4 rounded-xl overflow-hidden border border-zinc-800 bg-black aspect-[3/4] flex items-center justify-center">
+      {cameraError && <p className="text-xs text-red-400 bg-red-950/40 p-2 rounded">{cameraError}</p>}
+      {errorMsg && <p className="text-xs text-red-400 bg-red-950/40 p-2 rounded">{errorMsg}</p>}
+      {message && (
+        <p className="text-xs text-emerald-400 bg-emerald-950/40 p-2 rounded flex items-center gap-1.5">
+          <CheckCircle2 className="w-4 h-4" /> {message}
+        </p>
+      )}
+
+      <div className="rounded-xl overflow-hidden border border-zinc-800 bg-black aspect-[3/4] flex items-center justify-center relative">
         {capturedUrl ? (
           <img src={capturedUrl} alt="Captured" className="w-full h-full object-cover" />
         ) : (
           <video ref={videoRef} autoPlay playsInline muted className="w-full h-full object-cover" />
         )}
+        <div className="absolute bottom-2 inset-x-2 text-center pointer-events-none">
+          <span className="px-2.5 py-1 rounded bg-black/60 text-[11px] text-zinc-200">
+            Keep full ad + unique code clearly visible
+          </span>
+        </div>
       </div>
 
       <div className="space-y-3">
@@ -160,6 +211,34 @@ export function ExecutorCameraClient({
           </Button>
         )}
       </div>
+
+      {/* Upload History & Retake Alerts */}
+      {recentSubmissions.length > 0 && (
+        <div className="pt-4 border-t border-zinc-800 space-y-2.5">
+          <p className="text-xs font-semibold text-zinc-300">
+            Recent Uploads ({recentSubmissions.length})
+          </p>
+          <div className="space-y-2">
+            {recentSubmissions.map((s) => (
+              <div key={s.id} className="p-2.5 rounded-lg bg-zinc-900 border border-zinc-800 flex items-center gap-3 text-xs">
+                <img src={s.imageUrl} alt={s.code} className="w-10 h-10 rounded object-cover shrink-0" />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono-tabular font-semibold text-white">{s.code}</span>
+                    <StatusBadge status={s.status} />
+                  </div>
+                  {s.rejectionReason && (
+                    <p className="text-[11px] text-red-400 mt-0.5">{s.rejectionReason}</p>
+                  )}
+                  <p className="text-[10px] text-zinc-500 font-mono-tabular">
+                    {formatDateTime(s.capturedAt)}
+                  </p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

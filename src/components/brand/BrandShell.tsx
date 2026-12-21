@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { LayoutDashboard, QrCode, Users, LogOut, Menu, X } from "lucide-react";
+import { LayoutDashboard, QrCode, Users, Link2, LogOut, Menu, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface BrandShellProps {
@@ -28,6 +28,9 @@ export function BrandShell({
     { href: "/brand/creatives", label: "Creative Generator", icon: QrCode },
     ...(canAssignAgencies
       ? [{ href: "/brand/agencies", label: "Agencies & Forward", icon: Users }]
+      : []),
+    ...(canCreateFieldLinks
+      ? [{ href: "/brand/links", label: "Field Links", icon: Link2 }]
       : []),
   ];
   const pathname = usePathname();

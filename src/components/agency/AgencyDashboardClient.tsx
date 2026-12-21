@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Plus, Share2, Power, LogOut, Copy, ExternalLink } from "lucide-react";
+import { Plus, Share2, Power, LogOut, Copy, ExternalLink, Check } from "lucide-react";
 import { Button, Card, Modal } from "@/components/ui/primitives";
 
 interface LinkItem {
@@ -45,6 +45,13 @@ export function AgencyDashboardClient({
   const [phone, setPhone] = useState("");
   const [targetUnits, setTargetUnits] = useState(50);
   const [submitting, setSubmitting] = useState(false);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+
+  const copyLink = (id: string, path: string) => {
+    navigator.clipboard.writeText(`${window.location.origin}${path}`);
+    setCopiedId(id);
+    setTimeout(() => setCopiedId(null), 2000);
+  };
 
   const handleCreateLink = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -144,10 +151,16 @@ export function AgencyDashboardClient({
                           <Button
                             variant="ghost"
                             size="sm"
-                            onClick={() => navigator.clipboard.writeText(`${window.location.origin}/s/${s.token}`)}
+                            onClick={() => copyLink(s.id, `/s/${s.token}`)}
                             title="Copy Supervisor Link"
                           >
-                            <Copy className="w-3.5 h-3.5" />
+                            {copiedId === s.id ? (
+                              <span className="inline-flex items-center gap-1 text-[11px] text-[#15803D] font-medium">
+                                <Check className="w-3.5 h-3.5" /> Copied!
+                              </span>
+                            ) : (
+                              <Copy className="w-3.5 h-3.5" />
+                            )}
                           </Button>
                           <a
                             href={`https://wa.me/${s.phone.replace(/\D/g, "")}?text=${encodeURIComponent(`Supervisor Link: ${window.location.origin}/s/${s.token}`)}`}
@@ -194,10 +207,16 @@ export function AgencyDashboardClient({
                           <Button
                             variant="ghost"
                             size="sm"
-                            onClick={() => navigator.clipboard.writeText(`${window.location.origin}/e/${ex.token}`)}
+                            onClick={() => copyLink(ex.id, `/e/${ex.token}`)}
                             title="Copy Executor Link"
                           >
-                            <Copy className="w-3.5 h-3.5" />
+                            {copiedId === ex.id ? (
+                              <span className="inline-flex items-center gap-1 text-[11px] text-[#15803D] font-medium">
+                                <Check className="w-3.5 h-3.5" /> Copied!
+                              </span>
+                            ) : (
+                              <Copy className="w-3.5 h-3.5" />
+                            )}
                           </Button>
                           <a
                             href={`https://wa.me/${ex.phone.replace(/\D/g, "")}?text=${encodeURIComponent(`Executor Camera Link: ${window.location.origin}/e/${ex.token}`)}`}
