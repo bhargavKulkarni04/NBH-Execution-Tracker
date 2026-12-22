@@ -20,7 +20,10 @@ export default async function BrandsPage({
       orderBy: { createdAt: "desc" },
     }),
     prisma.assetType.findMany({ orderBy: { name: "asc" } }),
-    prisma.agency.findMany({ orderBy: { createdAt: "desc" } }),
+    prisma.agency.findMany({
+      include: { allocations: { include: { campaign: true } } },
+      orderBy: { createdAt: "desc" },
+    }),
   ]);
 
   const formatted = brands.map((b) => ({
@@ -35,8 +38,17 @@ export default async function BrandsPage({
     totalCredits: b.totalCredits,
     usedCredits: b.usedCredits,
     allowedModes: b.allowedModes,
+    canAssignAgencies: b.canAssignAgencies,
+    canCreateFieldLinks: b.canCreateFieldLinks,
+    accessLevel: b.accessLevel,
     status: b.status,
     campaignsCount: b.campaigns.length,
+    campaigns: b.campaigns.map((c) => ({
+      id: c.id,
+      name: c.name,
+      assetType: c.assetType,
+      totalTarget: c.totalTarget,
+    })),
     planExpiresAt: b.planExpiresAt?.toISOString() ?? null,
     ledger: b.creditLedger.map((l) => ({
       id: l.id,
@@ -61,6 +73,16 @@ export default async function BrandsPage({
         loginId: a.loginId,
         loginPassword: a.loginPassword,
         totalCredits: a.totalCredits,
+        canWorkWithBrands: a.canWorkWithBrands,
+        canSubAssignAgencies: a.canSubAssignAgencies,
+        canCreateFieldLinks: a.canCreateFieldLinks,
+        accessLevel: a.accessLevel,
+        tasks: a.allocations.map((al) => ({
+          id: al.id,
+          name: al.campaign.name,
+          assetType: al.campaign.assetType,
+          allocatedUnits: al.allocatedUnits,
+        })),
         status: a.status,
       }))}
       openCreateOnLoad={sp.new === "1"}

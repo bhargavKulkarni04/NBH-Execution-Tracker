@@ -29,7 +29,7 @@ export default async function QueuePage({
     id: s.id,
     campaignId: s.campaignId,
     campaignName: s.campaign.name,
-    brandName: s.campaign.brand.name,
+    brandName: s.campaign.brand?.name ?? "Agency Direct",
     assetType: s.campaign.assetType,
     referenceCreativeUrl: s.campaign.referenceCreativeUrl,
     agencyName: s.executorLink.allocation.agency.name,

@@ -45,7 +45,7 @@ export default async function CampaignDetailPage({
       campaign={{
         id: campaign.id,
         name: campaign.name,
-        brandName: campaign.brand.name,
+        brandName: campaign.brand?.name ?? "Agency Direct",
         assetType: campaign.assetType,
         trackingMode: campaign.trackingMode,
         totalTarget: campaign.totalTarget,

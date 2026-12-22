@@ -38,7 +38,7 @@ export default async function AgencyLinksPage() {
       allocations={agency.allocations.map((a) => ({
         id: a.id,
         campaignName: a.campaign.name,
-        brandName: a.campaign.brand.name,
+        brandName: a.campaign.brand?.name ?? agency.name,
         assetType: a.campaign.assetType,
         allocatedUnits: a.allocatedUnits,
         supervisors: a.supervisorLinks.map((s) => ({

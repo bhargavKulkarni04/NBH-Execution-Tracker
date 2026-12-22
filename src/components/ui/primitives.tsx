@@ -84,7 +84,7 @@ export function StatusBadge({ status }: { status: string }) {
     SUSPENDED: "Suspended",
     COMPLETED: "Completed",
     FIXED: "Fixed Sites",
-    MOVING: "Moving / Auto",
+    MOVING: "Moving / Transit",
   };
 
   return (

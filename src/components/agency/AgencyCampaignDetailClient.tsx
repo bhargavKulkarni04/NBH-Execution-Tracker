@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, Download, MapPin } from "lucide-react";
 import { Button, Card, StatusBadge } from "@/components/ui/primitives";
+import { GpsMap } from "@/components/ui/GpsMap";
 import { formatDate, formatDateTime } from "@/lib/utils";
 
 interface CampaignInfo {
@@ -233,27 +234,19 @@ export function AgencyCampaignDetailClient({
       )}
 
       {tab === "MAP" && (
-        <Card className="p-4 space-y-2">
-          {submissions.length === 0 ? (
-            <p className="text-xs text-[#52525B] text-center py-6">No GPS pins recorded yet.</p>
-          ) : (
-            submissions.map((s) => (
-              <div key={s.id} className="p-3 border border-[#E4E4E7] rounded-md flex items-center justify-between text-xs">
-                <div className="flex items-center gap-2">
-                  <MapPin className="w-4 h-4 text-[#FD3752]" />
-                  <span>{s.unitLabel} ({s.executorName})</span>
-                </div>
-                <a
-                  href={`https://www.google.com/maps?q=${s.gpsLat},${s.gpsLng}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="font-mono-tabular text-[#FD3752] hover:underline"
-                >
-                  {s.gpsLat.toFixed(5)}, {s.gpsLng.toFixed(5)} ↗
-                </a>
-              </div>
-            ))
-          )}
+        <Card className="p-4 space-y-3">
+          <p className="text-xs text-[#52525B]">
+            Verified GPS coordinates captured by field executors (click any pin on the map or row below to inspect):
+          </p>
+          <GpsMap
+            pins={submissions.map((s) => ({
+              id: s.id,
+              label: s.unitLabel,
+              sublabel: s.executorName,
+              lat: s.gpsLat,
+              lng: s.gpsLng,
+            }))}
+          />
         </Card>
       )}
     </div>

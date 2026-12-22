@@ -20,6 +20,9 @@ export async function POST(req: Request) {
         { status: 403 }
       );
     }
+    if (alloc.agency.accessLevel === "VIEW_ONLY") {
+      return NextResponse.json({ error: "Your account is View Only." }, { status: 403 });
+    }
 
     const token = crypto.randomBytes(6).toString("hex");
 

@@ -33,7 +33,7 @@ export default async function SupervisorPage({
       allocationId={sup.allocationId}
       supervisorName={sup.supervisorName}
       campaignName={sup.allocation.campaign.name}
-      brandName={sup.allocation.campaign.brand.name}
+      brandName={sup.allocation.campaign.brand?.name ?? sup.allocation.agency.name}
       agencyName={sup.allocation.agency.name}
       assetType={sup.allocation.campaign.assetType}
       allocatedUnits={sup.allocation.allocatedUnits}

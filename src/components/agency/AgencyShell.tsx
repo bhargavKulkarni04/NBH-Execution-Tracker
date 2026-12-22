@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { LayoutDashboard, QrCode, Building2, Link2, LogOut, Menu, X } from "lucide-react";
+import { LayoutDashboard, QrCode, Building2, Link2, GitFork, LogOut, Menu, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface AgencyShellProps {
@@ -11,7 +11,9 @@ interface AgencyShellProps {
   pocEmail: string;
   remainingCredits: number;
   canWorkWithBrands: boolean;
+  canSubAssignAgencies?: boolean;
   canCreateFieldLinks: boolean;
+  accessLevel?: string;
   children: React.ReactNode;
 }
 
@@ -20,7 +22,9 @@ export function AgencyShell({
   pocEmail,
   remainingCredits,
   canWorkWithBrands,
+  canSubAssignAgencies = false,
   canCreateFieldLinks,
+  accessLevel = "EDIT",
   children,
 }: AgencyShellProps) {
   const pathname = usePathname();
@@ -32,6 +36,9 @@ export function AgencyShell({
     { href: "/agency/creatives", label: "Creative Generator", icon: QrCode },
     ...(canWorkWithBrands
       ? [{ href: "/agency/brands", label: "Client Brands", icon: Building2 }]
+      : []),
+    ...(canSubAssignAgencies
+      ? [{ href: "/agency/sub-assign", label: "Sub-Assign Agencies", icon: GitFork }]
       : []),
     ...(canCreateFieldLinks
       ? [{ href: "/agency/links", label: "Field Links", icon: Link2 }]
@@ -133,12 +140,24 @@ export function AgencyShell({
             </span>
           </div>
 
-          <span className="text-xs font-mono-tabular px-2.5 py-1 rounded-md border border-[#E4E4E7] bg-white text-[#18181B]">
-            <strong className="text-[#FD3752]">{remainingCredits.toLocaleString()}</strong> credits available
-          </span>
+          <div className="flex items-center gap-3">
+            {accessLevel === "VIEW_ONLY" && (
+              <span className="text-[11px] font-semibold px-2.5 py-1 rounded-md bg-[#FFFBEB] text-[#B45309] border border-[#FDE68A]">
+                View Only
+              </span>
+            )}
+            <span className="text-xs font-mono-tabular px-2.5 py-1 rounded-md border border-[#E4E4E7] bg-white text-[#18181B]">
+              <strong className="text-[#FD3752]">{remainingCredits.toLocaleString()}</strong> credits available
+            </span>
+          </div>
         </header>
 
         <main className="flex-1 p-4 lg:p-6 max-w-[1440px] w-full mx-auto">
+          {accessLevel === "VIEW_ONLY" && (
+            <div className="mb-4 px-4 py-2.5 rounded-lg bg-[#FFFBEB] border border-[#FDE68A] text-xs text-[#92400E]">
+              <strong>Read-Only Access:</strong> Super Admin has set your account to <strong>View Only</strong>. You can view campaigns, credits, and proof reports, while creating or editing is disabled.
+            </div>
+          )}
           {children}
         </main>
       </div>

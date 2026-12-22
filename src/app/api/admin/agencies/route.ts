@@ -11,9 +11,18 @@ const createAgencySchema = z.object({
   loginId: z.string().optional(),
   loginPassword: z.string().optional(),
   totalCredits: z.number().int().min(0).optional(),
+  assetGrants: z
+    .array(
+      z.object({
+        assetType: z.string().min(1),
+        credits: z.number().int().min(1),
+      })
+    )
+    .optional(),
   canWorkWithBrands: z.boolean().optional(),
   canSubAssignAgencies: z.boolean().optional(),
   canCreateFieldLinks: z.boolean().optional(),
+  accessLevel: z.enum(["EDIT", "VIEW_ONLY"]).optional(),
 });
 
 const patchAgencySchema = z.object({
@@ -25,6 +34,20 @@ const patchAgencySchema = z.object({
   pocPhone: z.string().optional(),
   pocEmail: z.string().optional(),
   city: z.string().optional(),
+  loginId: z.string().optional(),
+  loginPassword: z.string().optional(),
+  canWorkWithBrands: z.boolean().optional(),
+  canSubAssignAgencies: z.boolean().optional(),
+  canCreateFieldLinks: z.boolean().optional(),
+  accessLevel: z.enum(["EDIT", "VIEW_ONLY"]).optional(),
+  assetGrants: z
+    .array(
+      z.object({
+        assetType: z.string().min(1),
+        credits: z.number().int().min(1),
+      })
+    )
+    .optional(),
 });
 
 export async function POST(req: Request) {
@@ -36,6 +59,12 @@ export async function POST(req: Request) {
     }
 
     const d = parsed.data;
+    const grants = d.assetGrants ?? [];
+    const computedTotal =
+      grants.length > 0
+        ? grants.reduce((sum, g) => sum + g.credits, 0)
+        : (d.totalCredits ?? 0);
+
     const agency = await prisma.agency.create({
       data: {
         name: d.name,
@@ -45,19 +74,49 @@ export async function POST(req: Request) {
         city: d.city,
         loginId: d.loginId || d.pocEmail,
         loginPassword: d.loginPassword || "",
-        totalCredits: d.totalCredits ?? 0,
+        totalCredits: computedTotal,
+        usedCredits: grants.length > 0 ? computedTotal : 0,
         canWorkWithBrands: d.canWorkWithBrands ?? true,
         canSubAssignAgencies: d.canSubAssignAgencies ?? false,
         canCreateFieldLinks: d.canCreateFieldLinks ?? true,
+        accessLevel: d.accessLevel ?? "EDIT",
       },
     });
+
+    if (grants.length > 0) {
+      for (const g of grants) {
+        const campaign = await prisma.campaign.create({
+          data: {
+            name: `${agency.name} — ${g.assetType}`,
+            assetType: g.assetType,
+            trackingMode: "MOVING",
+            totalTarget: g.credits,
+            startDate: new Date(),
+            endDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+            referenceCreativeUrl: "",
+            createdBy: "Super Admin (NBH)",
+          },
+        });
+        await prisma.agencyAllocation.create({
+          data: {
+            campaignId: campaign.id,
+            agencyId: agency.id,
+            allocatedUnits: g.credits,
+          },
+        });
+      }
+    }
+
     await prisma.auditLog.create({
       data: {
         actor: "Super Admin (NBH)",
         action: "ONBOARD_AGENCY",
         entityType: "Agency",
         entityId: agency.id,
-        details: `Onboarded agency ${agency.name} (${agency.city})`,
+        details:
+          grants.length > 0
+            ? `Onboarded agency ${agency.name} (${agency.city}) with ${computedTotal} asset-wise credits: ${grants.map((g) => `${g.credits} ${g.assetType}`).join(", ")}`
+            : `Onboarded agency ${agency.name} (${agency.city}) with ${computedTotal} credits`,
       },
     });
     return NextResponse.json(agency, { status: 201 });
@@ -116,6 +175,10 @@ export async function PATCH(req: Request) {
     if (parsed.data.action === "EDIT") {
       const existing = await prisma.agency.findUnique({ where: { id: parsed.data.id } });
       if (!existing) return NextResponse.json({ error: "Agency not found" }, { status: 404 });
+
+      const grants = parsed.data.assetGrants ?? [];
+      const extraTotal = grants.reduce((sum, g) => sum + g.credits, 0);
+
       const updated = await prisma.agency.update({
         where: { id: existing.id },
         data: {
@@ -124,6 +187,51 @@ export async function PATCH(req: Request) {
           pocPhone: parsed.data.pocPhone ?? existing.pocPhone,
           pocEmail: parsed.data.pocEmail ?? existing.pocEmail,
           city: parsed.data.city ?? existing.city,
+          loginId: parsed.data.loginId ?? existing.loginId,
+          loginPassword: parsed.data.loginPassword ?? existing.loginPassword,
+          canWorkWithBrands: parsed.data.canWorkWithBrands ?? existing.canWorkWithBrands,
+          canSubAssignAgencies: parsed.data.canSubAssignAgencies ?? existing.canSubAssignAgencies,
+          canCreateFieldLinks: parsed.data.canCreateFieldLinks ?? existing.canCreateFieldLinks,
+          accessLevel: parsed.data.accessLevel ?? existing.accessLevel,
+          totalCredits: existing.totalCredits + extraTotal,
+          usedCredits: existing.usedCredits + extraTotal,
+        },
+      });
+
+      if (grants.length > 0) {
+        for (const g of grants) {
+          const campaign = await prisma.campaign.create({
+            data: {
+              name: `${updated.name} — ${g.assetType}`,
+              assetType: g.assetType,
+              trackingMode: "MOVING",
+              totalTarget: g.credits,
+              startDate: new Date(),
+              endDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+              referenceCreativeUrl: "",
+              createdBy: "Super Admin (NBH)",
+            },
+          });
+          await prisma.agencyAllocation.create({
+            data: {
+              campaignId: campaign.id,
+              agencyId: existing.id,
+              allocatedUnits: g.credits,
+            },
+          });
+        }
+      }
+
+      await prisma.auditLog.create({
+        data: {
+          actor: "Super Admin (NBH)",
+          action: "EDIT_AGENCY",
+          entityType: "Agency",
+          entityId: existing.id,
+          details:
+            extraTotal > 0
+              ? `Updated ${updated.name} and granted +${extraTotal} asset-wise credits`
+              : `Updated details & permissions for ${updated.name}`,
         },
       });
       return NextResponse.json(updated);
@@ -163,6 +271,13 @@ export async function DELETE(req: Request) {
     if (!existing) return NextResponse.json({ error: "Agency not found" }, { status: 404 });
 
     await prisma.agency.delete({ where: { id } });
+    // Clean up any Agency-only asset campaigns that have no linked Brand
+    await prisma.campaign.deleteMany({
+      where: {
+        brandId: null,
+        allocations: { none: {} },
+      },
+    });
     await prisma.auditLog.create({
       data: {
         actor: "Super Admin (NBH)",

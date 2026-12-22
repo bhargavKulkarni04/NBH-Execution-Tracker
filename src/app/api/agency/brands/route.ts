@@ -24,6 +24,9 @@ export async function POST(req: Request) {
         { status: 403 }
       );
     }
+    if (agency.accessLevel === "VIEW_ONLY") {
+      return NextResponse.json({ error: "Your account is View Only." }, { status: 403 });
+    }
 
     const body = await req.json();
     const parsed = schema.safeParse(body);

@@ -47,7 +47,7 @@ export default async function AgencyOverviewPage() {
       campaigns={agency.allocations.map((a) => ({
         id: a.campaign.id,
         name: a.campaign.name,
-        brandName: a.campaign.brand.name,
+        brandName: a.campaign.brand?.name ?? agency.name,
         assetType: a.campaign.assetType,
         allocatedUnits: a.allocatedUnits,
         codesIssued: a.campaign.creativeCodes.length,

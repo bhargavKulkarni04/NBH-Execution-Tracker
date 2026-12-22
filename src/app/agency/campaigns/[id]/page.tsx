@@ -55,7 +55,7 @@ export default async function AgencyCampaignDetailPage({
       campaign={{
         id: allocation.campaign.id,
         name: allocation.campaign.name,
-        brandName: allocation.campaign.brand.name,
+        brandName: allocation.campaign.brand?.name ?? "Agency Direct",
         assetType: allocation.campaign.assetType,
         allocatedUnits: allocation.allocatedUnits,
         startDate: allocation.campaign.startDate.toISOString(),

@@ -14,6 +14,7 @@ const createBrandSchema = z.object({
   allowedModes: z.enum(["FIXED", "MOVING", "BOTH"]),
   canAssignAgencies: z.boolean().optional(),
   canCreateFieldLinks: z.boolean().optional(),
+  accessLevel: z.enum(["EDIT", "VIEW_ONLY"]).optional(),
   assetGrants: z
     .array(
       z.object({
@@ -33,6 +34,17 @@ const createBrandSchema = z.object({
   requirePlateOcr: z.boolean().optional(),
   referenceCreativeUrl: z.string().optional(),
   agencyId: z.string().optional(),
+  newAgency: z
+    .object({
+      name: z.string().min(2),
+      pocName: z.string().min(2),
+      pocPhone: z.string().min(6),
+      pocEmail: z.string().email(),
+      city: z.string().min(2),
+      loginId: z.string().optional(),
+      loginPassword: z.string().optional(),
+    })
+    .optional(),
 });
 
 const patchBrandSchema = z.object({
@@ -45,6 +57,32 @@ const patchBrandSchema = z.object({
   contactEmail: z.string().optional(),
   contactPhone: z.string().optional(),
   planName: z.string().optional(),
+  loginId: z.string().optional(),
+  loginPassword: z.string().optional(),
+  planExpiresAt: z.string().optional(),
+  canAssignAgencies: z.boolean().optional(),
+  canCreateFieldLinks: z.boolean().optional(),
+  accessLevel: z.enum(["EDIT", "VIEW_ONLY"]).optional(),
+  assetGrants: z
+    .array(
+      z.object({
+        assetType: z.string().min(1),
+        credits: z.number().int().min(1),
+      })
+    )
+    .optional(),
+  agencyId: z.string().optional(),
+  newAgency: z
+    .object({
+      name: z.string().min(2),
+      pocName: z.string().min(2),
+      pocPhone: z.string().min(6),
+      pocEmail: z.string().email(),
+      city: z.string().min(2),
+      loginId: z.string().optional(),
+      loginPassword: z.string().optional(),
+    })
+    .optional(),
 });
 
 export async function POST(req: Request) {
@@ -76,6 +114,7 @@ export async function POST(req: Request) {
         allowedModes: d.allowedModes,
         canAssignAgencies: d.canAssignAgencies ?? true,
         canCreateFieldLinks: d.canCreateFieldLinks ?? false,
+        accessLevel: d.accessLevel ?? "EDIT",
         planExpiresAt: d.endDate
           ? new Date(d.endDate)
           : new Date(Date.now() + 90 * 24 * 60 * 60 * 1000),
@@ -90,6 +129,35 @@ export async function POST(req: Request) {
         actor: "Super Admin (NBH)",
       },
     });
+
+    let resolvedAgencyId = d.agencyId || undefined;
+    if (!resolvedAgencyId && d.newAgency) {
+      const createdAgency = await prisma.agency.create({
+        data: {
+          name: d.newAgency.name,
+          pocName: d.newAgency.pocName,
+          pocPhone: d.newAgency.pocPhone,
+          pocEmail: d.newAgency.pocEmail,
+          city: d.newAgency.city,
+          loginId: d.newAgency.loginId || d.newAgency.pocEmail,
+          loginPassword: d.newAgency.loginPassword || Math.random().toString(36).slice(-8),
+          totalCredits: 0,
+          canWorkWithBrands: true,
+          canSubAssignAgencies: false,
+          canCreateFieldLinks: true,
+        },
+      });
+      resolvedAgencyId = createdAgency.id;
+      await prisma.auditLog.create({
+        data: {
+          actor: "Super Admin (NBH)",
+          action: "ONBOARD_AGENCY",
+          entityType: "Agency",
+          entityId: createdAgency.id,
+          details: `Onboarded agency ${createdAgency.name} (${createdAgency.city}) inline with brand ${brand.name}`,
+        },
+      });
+    }
 
     if (grants.length > 0) {
       for (const g of grants) {
@@ -118,11 +186,11 @@ export async function POST(req: Request) {
             actor: "Super Admin (NBH)",
           },
         });
-        if (d.agencyId) {
+        if (resolvedAgencyId) {
           await prisma.agencyAllocation.create({
             data: {
               campaignId: campaign.id,
-              agencyId: d.agencyId,
+              agencyId: resolvedAgencyId,
               allocatedUnits: g.credits,
             },
           });
@@ -156,11 +224,11 @@ export async function POST(req: Request) {
         },
       });
 
-      if (d.agencyId) {
+      if (resolvedAgencyId) {
         await prisma.agencyAllocation.create({
           data: {
             campaignId: campaign.id,
-            agencyId: d.agencyId,
+            agencyId: resolvedAgencyId,
             allocatedUnits: d.totalCredits,
           },
         });
@@ -227,6 +295,9 @@ export async function PATCH(req: Request) {
     }
 
     if (parsed.data.action === "EDIT") {
+      const grants = parsed.data.assetGrants ?? [];
+      const extraTotal = grants.reduce((sum, g) => sum + g.credits, 0);
+
       const updated = await prisma.brand.update({
         where: { id: existing.id },
         data: {
@@ -235,15 +306,93 @@ export async function PATCH(req: Request) {
           contactEmail: parsed.data.contactEmail ?? existing.contactEmail,
           contactPhone: parsed.data.contactPhone ?? existing.contactPhone,
           planName: parsed.data.planName ?? existing.planName,
+          loginId: parsed.data.loginId ?? existing.loginId,
+          loginPassword: parsed.data.loginPassword ?? existing.loginPassword,
+          planExpiresAt: parsed.data.planExpiresAt
+            ? new Date(parsed.data.planExpiresAt)
+            : existing.planExpiresAt,
+          canAssignAgencies: parsed.data.canAssignAgencies ?? existing.canAssignAgencies,
+          canCreateFieldLinks: parsed.data.canCreateFieldLinks ?? existing.canCreateFieldLinks,
+          accessLevel: parsed.data.accessLevel ?? existing.accessLevel,
+          totalCredits: existing.totalCredits + extraTotal,
+          usedCredits: existing.usedCredits + extraTotal,
         },
       });
+
+      let resolvedAgencyId = parsed.data.agencyId || undefined;
+      if (!resolvedAgencyId && parsed.data.newAgency) {
+        const na = parsed.data.newAgency;
+        const createdAgency = await prisma.agency.create({
+          data: {
+            name: na.name,
+            pocName: na.pocName,
+            pocPhone: na.pocPhone,
+            pocEmail: na.pocEmail,
+            city: na.city,
+            loginId: na.loginId || na.pocEmail,
+            loginPassword: na.loginPassword || Math.random().toString(36).slice(-8),
+            totalCredits: 0,
+            canWorkWithBrands: true,
+            canSubAssignAgencies: false,
+            canCreateFieldLinks: true,
+          },
+        });
+        resolvedAgencyId = createdAgency.id;
+      }
+
+      if (grants.length > 0) {
+        await prisma.creditLedger.create({
+          data: {
+            brandId: existing.id,
+            delta: extraTotal,
+            reason: `Asset-Wise Grant Added via Edit (${grants.map((g) => `${g.credits} ${g.assetType}`).join(", ")})`,
+            actor: "Super Admin (NBH)",
+          },
+        });
+        for (const g of grants) {
+          const campaign = await prisma.campaign.create({
+            data: {
+              name: `${updated.name} — ${g.assetType}`,
+              brandId: existing.id,
+              assetType: g.assetType,
+              trackingMode: "MOVING",
+              totalTarget: g.credits,
+              startDate: new Date(),
+              endDate: updated.planExpiresAt ?? new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+              referenceCreativeUrl: "",
+              createdBy: "Super Admin (NBH)",
+            },
+          });
+          await prisma.creditLedger.create({
+            data: {
+              brandId: existing.id,
+              delta: -g.credits,
+              reason: `Granted Task: ${campaign.name}`,
+              actor: "Super Admin (NBH)",
+            },
+          });
+          if (resolvedAgencyId) {
+            await prisma.agencyAllocation.create({
+              data: {
+                campaignId: campaign.id,
+                agencyId: resolvedAgencyId,
+                allocatedUnits: g.credits,
+              },
+            });
+          }
+        }
+      }
+
       await prisma.auditLog.create({
         data: {
           actor: "Super Admin (NBH)",
           action: "EDIT_BRAND",
           entityType: "Brand",
           entityId: existing.id,
-          details: `Updated details for ${updated.name}`,
+          details:
+            extraTotal > 0
+              ? `Updated ${updated.name} and granted +${extraTotal} asset-wise credits`
+              : `Updated details & permissions for ${updated.name}`,
         },
       });
       return NextResponse.json(updated);

@@ -26,7 +26,7 @@ export default async function CampaignsPage({
   const formattedCampaigns = campaigns.map((c) => ({
     id: c.id,
     name: c.name,
-    brandName: c.brand.name,
+    brandName: c.brand?.name ?? "Agency Direct",
     assetType: c.assetType,
     trackingMode: c.trackingMode,
     totalTarget: c.totalTarget,

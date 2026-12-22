@@ -12,6 +12,7 @@ interface BrandShellProps {
   remainingCredits: number;
   canAssignAgencies: boolean;
   canCreateFieldLinks: boolean;
+  accessLevel?: string;
   children: React.ReactNode;
 }
 
@@ -21,6 +22,7 @@ export function BrandShell({
   remainingCredits,
   canAssignAgencies,
   canCreateFieldLinks,
+  accessLevel = "EDIT",
   children,
 }: BrandShellProps) {
   const navItems = [
@@ -142,6 +144,11 @@ export function BrandShell({
           </div>
 
           <div className="flex items-center gap-3">
+            {accessLevel === "VIEW_ONLY" && (
+              <span className="text-[11px] font-semibold px-2.5 py-1 rounded-md bg-[#FFFBEB] text-[#B45309] border border-[#FDE68A]">
+                View Only
+              </span>
+            )}
             <span className="text-xs font-mono-tabular px-2.5 py-1 rounded-md border border-[#E4E4E7] bg-white text-[#18181B]">
               <strong className="text-[#FD3752]">{remainingCredits.toLocaleString()}</strong> credits available
             </span>
@@ -149,6 +156,11 @@ export function BrandShell({
         </header>
 
         <main className="flex-1 p-4 lg:p-6 max-w-[1440px] w-full mx-auto">
+          {accessLevel === "VIEW_ONLY" && (
+            <div className="mb-4 px-4 py-2.5 rounded-lg bg-[#FFFBEB] border border-[#FDE68A] text-xs text-[#92400E]">
+              <strong>Read-Only Access:</strong> Super Admin has set your account to <strong>View Only</strong>. You can view campaigns, credits, and proof reports, while creating or editing is disabled.
+            </div>
+          )}
           {children}
         </main>
       </div>

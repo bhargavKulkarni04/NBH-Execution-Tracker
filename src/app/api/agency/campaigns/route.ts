@@ -32,6 +32,9 @@ export async function POST(req: Request) {
     if (!agency || agency.status !== "ACTIVE") {
       return NextResponse.json({ error: "Agency not active" }, { status: 403 });
     }
+    if (agency.accessLevel === "VIEW_ONLY") {
+      return NextResponse.json({ error: "Your account is View Only." }, { status: 403 });
+    }
 
     const grants =
       parsed.data.assetGrants && parsed.data.assetGrants.length > 0

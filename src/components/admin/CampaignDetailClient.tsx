@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Download, Pause, Play, MapPin } from "lucide-react";
 import { Button, Card, StatusBadge } from "@/components/ui/primitives";
+import { GpsMap } from "@/components/ui/GpsMap";
 import { formatDate, formatDateTime } from "@/lib/utils";
 
 interface CampaignInfo {
@@ -165,8 +166,7 @@ export function CampaignDetailClient({
           <div>
             <p className="text-xs font-semibold text-[#18181B]">Reference Creative & Rules</p>
             <p className="text-xs text-[#52525B] mt-0.5">
-              Mode: <span className="font-medium text-[#18181B]">{campaign.trackingMode}</span> · Geofence:{" "}
-              <span className="font-mono-tabular">{campaign.geofenceRadius}m</span> · Plate OCR:{" "}
+              Geofence: <span className="font-mono-tabular">{campaign.geofenceRadius}m</span> · Plate OCR:{" "}
               <span className="font-medium">{campaign.requirePlateOcr ? "Enabled" : "Off"}</span>
             </p>
           </div>
@@ -268,29 +268,17 @@ export function CampaignDetailClient({
       {tab === "MAP" && (
         <Card className="p-4 space-y-3">
           <p className="text-xs text-[#52525B]">
-            Verified GPS coordinates captured by field executors (click any coordinate to open in Google Maps):
+            Verified GPS coordinates captured by field executors (click any pin on the map or row below to inspect):
           </p>
-          <div className="divide-y divide-[#E4E4E7] border border-[#E4E4E7] rounded-md">
-            {submissions.map((s) => (
-              <div key={s.id} className="p-3 flex items-center justify-between text-xs">
-                <div className="flex items-center gap-2.5">
-                  <MapPin className="w-4 h-4 text-[#FD3752]" />
-                  <div>
-                    <p className="font-semibold text-[#18181B]">{s.siteName}</p>
-                    <p className="text-[11px] text-[#52525B]">{s.executorName} ({s.agencyName})</p>
-                  </div>
-                </div>
-                <a
-                  href={`https://www.google.com/maps?q=${s.gpsLat},${s.gpsLng}`}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="font-mono-tabular text-[#FD3752] hover:underline"
-                >
-                  {s.gpsLat.toFixed(5)}, {s.gpsLng.toFixed(5)} ↗
-                </a>
-              </div>
-            ))}
-          </div>
+          <GpsMap
+            pins={submissions.map((s) => ({
+              id: s.id,
+              label: s.siteName,
+              sublabel: `${s.executorName} (${s.agencyName})`,
+              lat: s.gpsLat,
+              lng: s.gpsLng,
+            }))}
+          />
         </Card>
       )}
     </div>

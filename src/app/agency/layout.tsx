@@ -24,7 +24,9 @@ export default async function AgencyLayout({
       pocEmail={agency.pocEmail}
       remainingCredits={Math.max(0, agency.totalCredits - agency.usedCredits)}
       canWorkWithBrands={agency.canWorkWithBrands}
+      canSubAssignAgencies={agency.canSubAssignAgencies}
       canCreateFieldLinks={agency.canCreateFieldLinks}
+      accessLevel={agency.accessLevel}
     >
       {children}
     </AgencyShell>

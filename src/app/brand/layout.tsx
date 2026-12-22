@@ -30,6 +30,7 @@ export default async function BrandLayout({
       remainingCredits={Math.max(0, brand.totalCredits - brand.usedCredits)}
       canAssignAgencies={brand.canAssignAgencies}
       canCreateFieldLinks={brand.canCreateFieldLinks}
+      accessLevel={brand.accessLevel}
     >
       {children}
     </BrandShell>

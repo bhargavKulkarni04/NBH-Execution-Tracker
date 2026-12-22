@@ -20,7 +20,7 @@ import { formatDate } from "@/lib/utils";
 interface CampaignRow {
   id: string;
   name: string;
-  brandId: string;
+  brandId: string | null;
   brandName: string;
   assetType: string;
   trackingMode: string;
@@ -240,7 +240,6 @@ export function OverviewClient({
               <thead>
                 <tr className="border-b border-[#E4E4E7] bg-[#FAFAFA] text-[11px] font-semibold uppercase tracking-wider text-[#52525B]">
                   <th className="py-2.5 px-4">Campaign / Brand</th>
-                  <th className="py-2.5 px-3">Mode</th>
                   <th className="py-2.5 px-3">Agencies</th>
                   <th className="py-2.5 px-3">Verified / Target</th>
                   <th className="py-2.5 px-3">End Date</th>
@@ -251,7 +250,7 @@ export function OverviewClient({
               <tbody className="divide-y divide-[#E4E4E7] text-xs">
                 {filteredCampaigns.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="py-8 text-center text-[#52525B]">
+                    <td colSpan={6} className="py-8 text-center text-[#52525B]">
                       No campaigns match your filters.
                     </td>
                   </tr>
@@ -273,9 +272,6 @@ export function OverviewClient({
                           <span className="text-[11px] text-[#52525B]">
                             {c.brandName} · {c.assetType}
                           </span>
-                        </td>
-                        <td className="py-3 px-3">
-                          <StatusBadge status={c.trackingMode} />
                         </td>
                         <td className="py-3 px-3 text-[#52525B]">
                           {c.agencies.length === 0

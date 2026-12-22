@@ -51,6 +51,18 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Campaign not found" }, { status: 404 });
     }
 
+    if (brandId) {
+      const b = await prisma.brand.findUnique({ where: { id: brandId } });
+      if (b?.accessLevel === "VIEW_ONLY") {
+        return NextResponse.json({ error: "Your account is View Only." }, { status: 403 });
+      }
+    } else if (agencyId) {
+      const ag = await prisma.agency.findUnique({ where: { id: agencyId } });
+      if (ag?.accessLevel === "VIEW_ONLY") {
+        return NextResponse.json({ error: "Your account is View Only." }, { status: 403 });
+      }
+    }
+
     const remaining = campaign.totalTarget - campaign.creativeCodes.length;
     if (count > remaining) {
       return NextResponse.json(

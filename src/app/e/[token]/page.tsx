@@ -31,8 +31,9 @@ export default async function ExecutorPage({
       token={exec.token}
       executorName={exec.executorName}
       campaignName={exec.allocation.campaign.name}
-      brandName={exec.allocation.campaign.brand.name}
+      brandName={exec.allocation.campaign.brand?.name ?? "Agency Direct"}
       assetType={exec.allocation.campaign.assetType}
+      referenceCreativeUrl={exec.allocation.campaign.referenceCreativeUrl}
       targetUnits={exec.targetUnits}
       uploadedCount={exec.submissions.length}
       recentSubmissions={exec.submissions.slice(0, 10).map((s) => ({

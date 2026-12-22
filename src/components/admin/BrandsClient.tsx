@@ -26,8 +26,12 @@ interface BrandItem {
   totalCredits: number;
   usedCredits: number;
   allowedModes: string;
+  canAssignAgencies: boolean;
+  canCreateFieldLinks: boolean;
+  accessLevel: string;
   status: string;
   campaignsCount: number;
+  campaigns: { id: string; name: string; assetType: string; totalTarget: number }[];
   planExpiresAt: string | null;
   ledger: LedgerItem[];
 }
@@ -42,6 +46,11 @@ interface AgencyRow {
   loginId: string;
   loginPassword: string;
   totalCredits: number;
+  canWorkWithBrands: boolean;
+  canSubAssignAgencies: boolean;
+  canCreateFieldLinks: boolean;
+  accessLevel: string;
+  tasks: { id: string; name: string; assetType: string; allocatedUnits: number }[];
   status: string;
 }
 
@@ -73,7 +82,19 @@ export function BrandsClient({
     canWorkWithBrands: true,
     canSubAssignAgencies: false,
     canCreateFieldLinks: true,
+    accessLevel: "EDIT",
   });
+  const [agencyAssetGrants, setAgencyAssetGrants] = useState<{ assetType: string; credits: number }[]>([]);
+  const [inlineAgency, setInlineAgency] = useState({
+    name: "",
+    pocName: "",
+    pocPhone: "",
+    pocEmail: "",
+    city: "Bengaluru",
+    loginId: "",
+    loginPassword: Math.random().toString(36).slice(-8),
+  });
+  const [shareAgency, setShareAgency] = useState<AgencyRow | null>(null);
   const [topupBrand, setTopupBrand] = useState<BrandItem | null>(null);
   const [editBrand, setEditBrand] = useState<BrandItem | null>(null);
   const [editForm, setEditForm] = useState({
@@ -82,7 +103,39 @@ export function BrandsClient({
     contactEmail: "",
     contactPhone: "",
     planName: "",
+    loginId: "",
+    loginPassword: "",
+    planExpiresAt: "",
+    canAssignAgencies: true,
+    canCreateFieldLinks: false,
+    accessLevel: "EDIT",
+    agencyId: "",
   });
+  const [editAssetGrants, setEditAssetGrants] = useState<{ assetType: string; credits: number }[]>([]);
+  const [editInlineAgency, setEditInlineAgency] = useState({
+    name: "",
+    pocName: "",
+    pocPhone: "",
+    pocEmail: "",
+    city: "Bengaluru",
+    loginId: "",
+    loginPassword: Math.random().toString(36).slice(-8),
+  });
+  const [editAgency, setEditAgency] = useState<AgencyRow | null>(null);
+  const [editAgencyForm, setEditAgencyForm] = useState({
+    name: "",
+    pocName: "",
+    pocPhone: "",
+    pocEmail: "",
+    city: "",
+    loginId: "",
+    loginPassword: "",
+    canWorkWithBrands: true,
+    canSubAssignAgencies: false,
+    canCreateFieldLinks: true,
+    accessLevel: "EDIT",
+  });
+  const [editAgencyGrants, setEditAgencyGrants] = useState<{ assetType: string; credits: number }[]>([]);
   const [ledgerBrand, setLedgerBrand] = useState<BrandItem | null>(null);
   const [shareBrand, setShareBrand] = useState<BrandItem | null>(null);
   const [copied, setCopied] = useState(false);
@@ -102,6 +155,7 @@ export function BrandsClient({
     allowedModes: "BOTH",
     canAssignAgencies: true,
     canCreateFieldLinks: false,
+    accessLevel: "EDIT",
     grantCampaign: false,
     campaignName: "",
     assetType: assetTypes[0] ?? "Auto hood",
@@ -140,6 +194,8 @@ export function BrandsClient({
           totalCredits: assetGrants.length > 0 ? totalFromGrants : Number(form.totalCredits),
           assetGrants: assetGrants.length > 0 ? assetGrants : undefined,
           geofenceRadius: Number(form.geofenceRadius),
+          agencyId: form.agencyId === "__NEW__" ? undefined : form.agencyId,
+          newAgency: form.agencyId === "__NEW__" ? inlineAgency : undefined,
         }),
       });
       const created = await res.json();
@@ -164,17 +220,21 @@ export function BrandsClient({
     setSubmitting(true);
     setError("");
     try {
+      const totalFromGrants = agencyAssetGrants.reduce((s, g) => s + Number(g.credits || 0), 0);
       const res = await fetch("/api/admin/agencies", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ...agencyForm,
           loginId: agencyForm.loginId || agencyForm.pocEmail,
-          totalCredits: Number(agencyForm.totalCredits),
+          totalCredits: agencyAssetGrants.length > 0 ? totalFromGrants : Number(agencyForm.totalCredits),
+          assetGrants: agencyAssetGrants.length > 0 ? agencyAssetGrants : undefined,
         }),
       });
       if (!res.ok) throw new Error("Please check all agency fields.");
+      setAgencyAssetGrants([]);
       setCreateOpen(false);
+      setListTab("AGENCIES");
       router.refresh();
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Failed to onboard agency");
@@ -229,7 +289,33 @@ export function BrandsClient({
       contactEmail: b.contactEmail,
       contactPhone: b.contactPhone,
       planName: b.planName,
+      loginId: b.loginId || b.contactEmail,
+      loginPassword: b.loginPassword,
+      planExpiresAt: b.planExpiresAt ? b.planExpiresAt.slice(0, 10) : "",
+      canAssignAgencies: b.canAssignAgencies,
+      canCreateFieldLinks: b.canCreateFieldLinks,
+      accessLevel: b.accessLevel || "EDIT",
+      agencyId: "",
     });
+    setEditAssetGrants([]);
+  };
+
+  const openEditAgency = (a: AgencyRow) => {
+    setEditAgency(a);
+    setEditAgencyForm({
+      name: a.name,
+      pocName: a.pocName,
+      pocPhone: a.pocPhone,
+      pocEmail: a.pocEmail,
+      city: a.city,
+      loginId: a.loginId || a.pocEmail,
+      loginPassword: a.loginPassword,
+      canWorkWithBrands: a.canWorkWithBrands,
+      canSubAssignAgencies: a.canSubAssignAgencies,
+      canCreateFieldLinks: a.canCreateFieldLinks,
+      accessLevel: a.accessLevel || "EDIT",
+    });
+    setEditAgencyGrants([]);
   };
 
   const handleDeleteBrand = async (id: string) => {
@@ -259,10 +345,43 @@ export function BrandsClient({
       const res = await fetch("/api/admin/brands", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: editBrand.id, action: "EDIT", ...editForm }),
+        body: JSON.stringify({
+          id: editBrand.id,
+          action: "EDIT",
+          ...editForm,
+          assetGrants: editAssetGrants.length > 0 ? editAssetGrants : undefined,
+          agencyId: editForm.agencyId === "__NEW__" ? undefined : editForm.agencyId || undefined,
+          newAgency: editForm.agencyId === "__NEW__" ? editInlineAgency : undefined,
+        }),
       });
       if (res.ok) {
         setEditBrand(null);
+        setEditAssetGrants([]);
+        router.refresh();
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleEditAgency = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editAgency) return;
+    setSubmitting(true);
+    try {
+      const res = await fetch("/api/admin/agencies", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: editAgency.id,
+          action: "EDIT",
+          ...editAgencyForm,
+          assetGrants: editAgencyGrants.length > 0 ? editAgencyGrants : undefined,
+        }),
+      });
+      if (res.ok) {
+        setEditAgency(null);
+        setEditAgencyGrants([]);
         router.refresh();
       }
     } finally {
@@ -281,6 +400,21 @@ export function BrandsClient({
     const phone = b.contactPhone.replace(/[^0-9]/g, "");
     const text = encodeURIComponent(
       `Hi ${b.contactName}, your NoBrokerHood OOH Brand Portal is ready!\n\nPortal: ${window.location.origin}/brand\nLogin ID: ${b.loginId || b.contactEmail}\nPassword: ${b.loginPassword}\nCredits Granted: ${b.totalCredits}\n\nYou can now log in and assign campaigns to your agencies.`
+    );
+    return `https://wa.me/${phone}?text=${text}`;
+  };
+
+  const copyAgencyCredentials = (a: AgencyRow) => {
+    const text = `NoBrokerHood OOH Agency Portal\nURL: ${window.location.origin}/agency-login\nLogin ID: ${a.loginId || a.pocEmail}\nPassword: ${a.loginPassword}\nCredits Granted: ${a.totalCredits}`;
+    navigator.clipboard.writeText(text);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  const agencyWhatsappUrl = (a: AgencyRow) => {
+    const phone = a.pocPhone.replace(/[^0-9]/g, "");
+    const text = encodeURIComponent(
+      `Hi ${a.pocName}, your NoBrokerHood OOH Agency Portal is ready!\n\nPortal: ${window.location.origin}/agency-login\nLogin ID: ${a.loginId || a.pocEmail}\nPassword: ${a.loginPassword}\nCredits Granted: ${a.totalCredits}\n\nYou can now log in and manage your assigned campaigns.`
     );
     return `https://wa.me/${phone}?text=${text}`;
   };
@@ -380,6 +514,23 @@ export function BrandsClient({
                         </td>
                         <td className="py-3 px-4 text-right">
                           <div className="inline-flex items-center gap-1.5">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => setShareAgency(a)}
+                              title="Share Agency Login ID & Password"
+                            >
+                              <Share2 className="w-3.5 h-3.5 text-[#FD3752]" />
+                              <span>Share Access</span>
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => openEditAgency(a)}
+                              title="Edit Agency"
+                            >
+                              <Pencil className="w-3.5 h-3.5 text-[#52525B]" />
+                            </Button>
                             <Button
                               variant={a.status === "ACTIVE" ? "outline" : "danger"}
                               size="sm"
@@ -633,16 +784,95 @@ export function BrandsClient({
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-[#18181B] mb-1">Credits Granted</label>
+                <label className="block text-xs font-medium text-[#18181B] mb-1">
+                  Credits Granted {agencyAssetGrants.length > 0 && "(Auto-summed)"}
+                </label>
                 <input
                   required
                   type="number"
                   min={1}
-                  value={agencyForm.totalCredits}
+                  readOnly={agencyAssetGrants.length > 0}
+                  value={
+                    agencyAssetGrants.length > 0
+                      ? agencyAssetGrants.reduce((s, g) => s + Number(g.credits || 0), 0)
+                      : agencyForm.totalCredits
+                  }
                   onChange={(e) => setAgencyForm({ ...agencyForm, totalCredits: Number(e.target.value) })}
                   className="w-full h-9 px-3 text-sm font-mono-tabular bg-white border border-[#E4E4E7] rounded-md"
                 />
               </div>
+            </div>
+
+            {/* Agency Asset-Wise Credits Repeater */}
+            <div className="p-3 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7] space-y-2.5">
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-semibold text-[#18181B]">
+                  Asset-Wise Credit Allocation (Optional)
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    const list =
+                      assetTypes.length > 0
+                        ? assetTypes
+                        : ["Auto hood", "Cab headrest", "Billboard", "Bus", "Train", "Shop board"];
+                    const used = new Set(agencyAssetGrants.map((g) => g.assetType));
+                    const nextAsset = list.find((a) => !used.has(a)) ?? list[0];
+                    setAgencyAssetGrants([...agencyAssetGrants, { assetType: nextAsset, credits: 100 }]);
+                  }}
+                >
+                  <Plus className="w-3 h-3" /> Add Asset
+                </Button>
+              </div>
+              {agencyAssetGrants.length === 0 ? (
+                <p className="text-[11px] text-[#52525B]">
+                  Leave empty to grant general credits, or click <strong>+ Add Asset</strong> to assign credits per asset type (e.g., 200 Auto + 50 Bus).
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {agencyAssetGrants.map((row, idx) => (
+                    <div key={idx} className="flex items-center gap-2">
+                      <select
+                        value={row.assetType}
+                        onChange={(e) => {
+                          const next = [...agencyAssetGrants];
+                          next[idx].assetType = e.target.value;
+                          setAgencyAssetGrants(next);
+                        }}
+                        className="flex-1 h-8 px-2.5 text-xs border border-[#E4E4E7] rounded-md bg-white"
+                      >
+                        {(assetTypes.length > 0
+                          ? assetTypes
+                          : ["Auto hood", "Cab headrest", "Billboard", "Bus", "Train", "Shop board"]
+                        ).map((a) => (
+                          <option key={a} value={a}>{a}</option>
+                        ))}
+                      </select>
+                      <input
+                        type="number"
+                        min={1}
+                        value={row.credits}
+                        onChange={(e) => {
+                          const next = [...agencyAssetGrants];
+                          next[idx].credits = Number(e.target.value);
+                          setAgencyAssetGrants(next);
+                        }}
+                        className="w-28 h-8 px-2.5 text-xs font-mono-tabular bg-white border border-[#E4E4E7] rounded-md"
+                      />
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setAgencyAssetGrants(agencyAssetGrants.filter((_, i) => i !== idx))}
+                      >
+                        <Trash2 className="w-3.5 h-3.5 text-[#DC2626]" />
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
             <div className="p-3 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7] space-y-2">
               <p className="text-xs font-semibold text-[#18181B]">Agency Delegation Permissions</p>
@@ -674,6 +904,17 @@ export function BrandsClient({
                   />
                   Create Supervisors / Executors
                 </label>
+              </div>
+              <div className="pt-2 border-t border-[#E4E4E7] flex items-center justify-between gap-3">
+                <span className="text-xs font-medium text-[#52525B]">Portal Access Mode</span>
+                <select
+                  value={agencyForm.accessLevel}
+                  onChange={(e) => setAgencyForm({ ...agencyForm, accessLevel: e.target.value })}
+                  className="h-8 px-2.5 text-xs bg-white border border-[#E4E4E7] rounded-md font-medium"
+                >
+                  <option value="EDIT">View & Edit</option>
+                  <option value="VIEW_ONLY">View Only (Read-Only)</option>
+                </select>
               </div>
             </div>
             <div className="flex justify-end gap-2 pt-2">
@@ -872,6 +1113,17 @@ export function BrandsClient({
                   Create Supervisors / Executors
                 </label>
               </div>
+              <div className="pt-2 border-t border-[#E4E4E7] flex items-center justify-between gap-3">
+                <span className="text-xs font-medium text-[#52525B]">Portal Access Mode</span>
+                <select
+                  value={form.accessLevel}
+                  onChange={(e) => setForm({ ...form, accessLevel: e.target.value })}
+                  className="h-8 px-2.5 text-xs bg-white border border-[#E4E4E7] rounded-md font-medium"
+                >
+                  <option value="EDIT">View & Edit</option>
+                  <option value="VIEW_ONLY">View Only (Read-Only)</option>
+                </select>
+              </div>
             </div>
 
             <label className="flex items-center gap-2 text-xs font-semibold text-[#18181B] cursor-pointer">
@@ -916,18 +1168,7 @@ export function BrandsClient({
                   )}
                 </div>
 
-                <div className="grid grid-cols-3 gap-3">
-                  <div>
-                    <label className="block text-xs font-medium text-[#18181B] mb-1">Tracking Mode</label>
-                    <select
-                      value={form.trackingMode}
-                      onChange={(e) => setForm({ ...form, trackingMode: e.target.value })}
-                      className="w-full h-9 px-2.5 text-sm border border-[#E4E4E7] rounded-md bg-white"
-                    >
-                      <option value="MOVING">Moving / Transit</option>
-                      <option value="FIXED">Fixed OOH Location</option>
-                    </select>
-                  </div>
+                <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs font-medium text-[#18181B] mb-1">Start Date</label>
                     <input
@@ -947,26 +1188,98 @@ export function BrandsClient({
                     />
                   </div>
                 </div>
+              </div>
+            )}
 
-                <div>
-                  <label className="block text-xs font-medium text-[#18181B] mb-1">
-                    Assign Agency (Optional — NBH can assign now or let Brand assign later)
-                  </label>
-                  <select
-                    value={form.agencyId}
-                    onChange={(e) => setForm({ ...form, agencyId: e.target.value })}
-                    className="w-full h-9 px-2.5 text-sm border border-[#E4E4E7] rounded-md bg-white"
-                  >
-                    <option value="">Unassigned (Let Brand assign later)</option>
-                    {agencies
-                      .filter((a) => a.status === "ACTIVE")
-                      .map((a) => (
-                        <option key={a.id} value={a.id}>
-                          {a.name} ({a.city})
-                        </option>
-                      ))}
-                  </select>
-                </div>
+            {(form.grantCampaign || assetGrants.length > 0) && (
+              <div className="p-3.5 rounded-lg border border-[#E4E4E7] bg-white space-y-2">
+                <label className="block text-xs font-medium text-[#18181B]">
+                  Assign Agency (Optional — NBH can assign now or let Brand assign later)
+                </label>
+                <select
+                  value={form.agencyId}
+                  onChange={(e) => setForm({ ...form, agencyId: e.target.value })}
+                  className="w-full h-9 px-2.5 text-sm border border-[#E4E4E7] rounded-md bg-white"
+                >
+                  <option value="">Unassigned (Let Brand assign later)</option>
+                  <option value="__NEW__">+ Create New Agency inline...</option>
+                  {agencies
+                    .filter((a) => a.status === "ACTIVE")
+                    .map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.name} ({a.city})
+                      </option>
+                    ))}
+                </select>
+                {form.agencyId === "__NEW__" && (
+                  <div className="mt-2 p-3 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7] space-y-2">
+                    <p className="text-[11px] font-semibold text-[#18181B]">
+                      New Agency Details & Credentials (Created & Assigned Automatically)
+                    </p>
+                    <div className="grid grid-cols-2 gap-2">
+                      <input
+                        required
+                        placeholder="Agency Name (e.g., MetroPulse)"
+                        value={inlineAgency.name}
+                        onChange={(e) => setInlineAgency({ ...inlineAgency, name: e.target.value })}
+                        className="h-8 px-2.5 text-xs bg-white border border-[#E4E4E7] rounded-md"
+                      />
+                      <input
+                        required
+                        placeholder="POC Name"
+                        value={inlineAgency.pocName}
+                        onChange={(e) => setInlineAgency({ ...inlineAgency, pocName: e.target.value })}
+                        className="h-8 px-2.5 text-xs bg-white border border-[#E4E4E7] rounded-md"
+                      />
+                    </div>
+                    <div className="grid grid-cols-3 gap-2">
+                      <input
+                        required
+                        placeholder="Phone"
+                        value={inlineAgency.pocPhone}
+                        onChange={(e) => setInlineAgency({ ...inlineAgency, pocPhone: e.target.value })}
+                        className="h-8 px-2.5 text-xs bg-white border border-[#E4E4E7] rounded-md"
+                      />
+                      <input
+                        required
+                        type="email"
+                        placeholder="Email"
+                        value={inlineAgency.pocEmail}
+                        onChange={(e) =>
+                          setInlineAgency({
+                            ...inlineAgency,
+                            pocEmail: e.target.value,
+                            loginId: e.target.value,
+                          })
+                        }
+                        className="h-8 px-2.5 text-xs bg-white border border-[#E4E4E7] rounded-md"
+                      />
+                      <input
+                        required
+                        placeholder="City"
+                        value={inlineAgency.city}
+                        onChange={(e) => setInlineAgency({ ...inlineAgency, city: e.target.value })}
+                        className="h-8 px-2.5 text-xs bg-white border border-[#E4E4E7] rounded-md"
+                      />
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <input
+                        required
+                        placeholder="Agency Login ID"
+                        value={inlineAgency.loginId}
+                        onChange={(e) => setInlineAgency({ ...inlineAgency, loginId: e.target.value })}
+                        className="h-8 px-2.5 text-xs bg-white border border-[#E4E4E7] rounded-md"
+                      />
+                      <input
+                        required
+                        placeholder="Agency Password"
+                        value={inlineAgency.loginPassword}
+                        onChange={(e) => setInlineAgency({ ...inlineAgency, loginPassword: e.target.value })}
+                        className="h-8 px-2.5 text-xs font-mono-tabular bg-white border border-[#E4E4E7] rounded-md"
+                      />
+                    </div>
+                  </div>
+                )}
               </div>
             )}
 
@@ -1024,6 +1337,50 @@ export function BrandsClient({
         )}
       </Modal>
 
+      {/* Share Agency Access (WhatsApp + Copy) Modal */}
+      <Modal
+        open={!!shareAgency}
+        onClose={() => setShareAgency(null)}
+        title={`Agency Portal Access — ${shareAgency?.name ?? ""}`}
+        subtitle="Send these credentials to the Agency via WhatsApp so they can log in and manage campaigns."
+      >
+        {shareAgency && (
+          <div className="space-y-4">
+            <div className="p-3.5 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7] space-y-2 text-xs font-mono-tabular">
+              <div className="flex justify-between">
+                <span className="text-[#52525B]">Login ID:</span>
+                <span className="font-semibold text-[#18181B]">
+                  {shareAgency.loginId || shareAgency.pocEmail}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-[#52525B]">Password:</span>
+                <span className="font-semibold text-[#18181B]">
+                  {shareAgency.loginPassword || "—"}
+                </span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-[#52525B]">Credits Granted:</span>
+                <span className="font-semibold text-[#15803D]">{shareAgency.totalCredits}</span>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 justify-end">
+              <Button variant="outline" onClick={() => copyAgencyCredentials(shareAgency)}>
+                {copied ? <Check className="w-4 h-4 text-[#16A34A]" /> : <Copy className="w-4 h-4" />}
+                <span>{copied ? "Copied!" : "Copy Details"}</span>
+              </Button>
+              <a href={agencyWhatsappUrl(shareAgency)} target="_blank" rel="noreferrer">
+                <Button variant="primary">
+                  <Share2 className="w-4 h-4" />
+                  <span>Send on WhatsApp</span>
+                </Button>
+              </a>
+            </div>
+          </div>
+        )}
+      </Modal>
+
       {/* Top-Up Modal */}
       <Modal
         open={!!topupBrand}
@@ -1068,19 +1425,20 @@ export function BrandsClient({
         open={!!editBrand}
         onClose={() => setEditBrand(null)}
         title={`Edit Brand — ${editBrand?.name ?? ""}`}
-        subtitle="Update brand contact or plan details."
+        subtitle="Modify brand details, credentials, permissions, or grant additional asset-wise credits."
+        maxWidth="max-w-2xl"
       >
-        <form onSubmit={handleEdit} className="space-y-3.5">
-          <div>
-            <label className="block text-xs font-medium text-[#18181B] mb-1">Brand Name</label>
-            <input
-              required
-              value={editForm.name}
-              onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
-              className="w-full h-9 px-3 text-sm border border-[#E4E4E7] rounded-md focus:outline-none focus:ring-2 focus:ring-[#FD3752]"
-            />
-          </div>
+        <form onSubmit={handleEdit} className="space-y-4">
           <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-[#18181B] mb-1">Brand Name</label>
+              <input
+                required
+                value={editForm.name}
+                onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
+                className="w-full h-9 px-3 text-sm border border-[#E4E4E7] rounded-md"
+              />
+            </div>
             <div>
               <label className="block text-xs font-medium text-[#18181B] mb-1">Contact Name</label>
               <input
@@ -1090,8 +1448,11 @@ export function BrandsClient({
                 className="w-full h-9 px-3 text-sm border border-[#E4E4E7] rounded-md"
               />
             </div>
+          </div>
+
+          <div className="grid grid-cols-3 gap-3">
             <div>
-              <label className="block text-xs font-medium text-[#18181B] mb-1">Phone</label>
+              <label className="block text-xs font-medium text-[#18181B] mb-1">Phone (WhatsApp)</label>
               <input
                 required
                 value={editForm.contactPhone}
@@ -1099,10 +1460,8 @@ export function BrandsClient({
                 className="w-full h-9 px-3 text-sm border border-[#E4E4E7] rounded-md"
               />
             </div>
-          </div>
-          <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-medium text-[#18181B] mb-1">Email</label>
+              <label className="block text-xs font-medium text-[#18181B] mb-1">Contact Email</label>
               <input
                 required
                 type="email"
@@ -1121,8 +1480,470 @@ export function BrandsClient({
               />
             </div>
           </div>
+
+          <div className="grid grid-cols-3 gap-3 p-3 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7]">
+            <div>
+              <label className="block text-xs font-medium text-[#18181B] mb-1">Brand Login ID</label>
+              <input
+                required
+                value={editForm.loginId}
+                onChange={(e) => setEditForm({ ...editForm, loginId: e.target.value })}
+                className="w-full h-9 px-3 text-sm bg-white border border-[#E4E4E7] rounded-md"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-[#18181B] mb-1">Brand Password</label>
+              <input
+                required
+                value={editForm.loginPassword}
+                onChange={(e) => setEditForm({ ...editForm, loginPassword: e.target.value })}
+                className="w-full h-9 px-3 text-sm font-mono-tabular bg-white border border-[#E4E4E7] rounded-md"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-[#18181B] mb-1">Plan Expiry</label>
+              <input
+                type="date"
+                value={editForm.planExpiresAt}
+                onChange={(e) => setEditForm({ ...editForm, planExpiresAt: e.target.value })}
+                className="w-full h-9 px-2.5 text-sm bg-white border border-[#E4E4E7] rounded-md"
+              />
+            </div>
+          </div>
+
+          {/* Existing & New Asset-Wise Credit Allocation */}
+          <div className="p-3 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7] space-y-2.5">
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-semibold text-[#18181B]">
+                Asset-Wise Credits ({editBrand?.campaigns.length ?? 0} existing)
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  const list =
+                    assetTypes.length > 0
+                      ? assetTypes
+                      : ["Auto hood", "Cab headrest", "Billboard", "Bus", "Train", "Shop board"];
+                  const used = new Set(editAssetGrants.map((g) => g.assetType));
+                  const nextAsset = list.find((a) => !used.has(a)) ?? list[0];
+                  setEditAssetGrants([...editAssetGrants, { assetType: nextAsset, credits: 100 }]);
+                }}
+              >
+                <Plus className="w-3 h-3" /> Add Asset
+              </Button>
+            </div>
+            {(editBrand?.campaigns.length ?? 0) > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {editBrand?.campaigns.map((c) => (
+                  <span
+                    key={c.id}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white border border-[#E4E4E7] text-[11px] text-[#18181B]"
+                  >
+                    {c.assetType}: <strong className="font-mono-tabular">{c.totalTarget}</strong>
+                  </span>
+                ))}
+              </div>
+            )}
+            {editAssetGrants.map((row, idx) => (
+              <div key={idx} className="flex items-center gap-2">
+                <select
+                  value={row.assetType}
+                  onChange={(e) => {
+                    const next = [...editAssetGrants];
+                    next[idx].assetType = e.target.value;
+                    setEditAssetGrants(next);
+                  }}
+                  className="flex-1 h-8 px-2.5 text-xs border border-[#E4E4E7] rounded-md bg-white"
+                >
+                  {(assetTypes.length > 0
+                    ? assetTypes
+                    : ["Auto hood", "Cab headrest", "Billboard", "Bus", "Train", "Shop board"]
+                  ).map((a) => (
+                    <option key={a} value={a}>{a}</option>
+                  ))}
+                </select>
+                <input
+                  type="number"
+                  min={1}
+                  value={row.credits}
+                  onChange={(e) => {
+                    const next = [...editAssetGrants];
+                    next[idx].credits = Number(e.target.value);
+                    setEditAssetGrants(next);
+                  }}
+                  className="w-28 h-8 px-2.5 text-xs font-mono-tabular bg-white border border-[#E4E4E7] rounded-md"
+                />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setEditAssetGrants(editAssetGrants.filter((_, i) => i !== idx))}
+                >
+                  <Trash2 className="w-3.5 h-3.5 text-[#DC2626]" />
+                </Button>
+              </div>
+            ))}
+          </div>
+
+          {editAssetGrants.length > 0 && (
+            <div className="p-3 rounded-lg border border-[#E4E4E7] bg-white space-y-2">
+              <label className="block text-xs font-medium text-[#18181B]">
+                Assign New Asset Tasks to Agency (Optional)
+              </label>
+              <select
+                value={editForm.agencyId}
+                onChange={(e) => setEditForm({ ...editForm, agencyId: e.target.value })}
+                className="w-full h-9 px-2.5 text-sm border border-[#E4E4E7] rounded-md bg-white"
+              >
+                <option value="">Unassigned (Let Brand assign later)</option>
+                <option value="__NEW__">+ Create New Agency inline...</option>
+                {agencies
+                  .filter((a) => a.status === "ACTIVE")
+                  .map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name} ({a.city})
+                    </option>
+                  ))}
+              </select>
+              {editForm.agencyId === "__NEW__" && (
+                <div className="mt-2 p-3 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7] space-y-2">
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      required
+                      placeholder="Agency Name"
+                      value={editInlineAgency.name}
+                      onChange={(e) => setEditInlineAgency({ ...editInlineAgency, name: e.target.value })}
+                      className="h-8 px-2.5 text-xs bg-white border border-[#E4E4E7] rounded-md"
+                    />
+                    <input
+                      required
+                      placeholder="POC Name"
+                      value={editInlineAgency.pocName}
+                      onChange={(e) => setEditInlineAgency({ ...editInlineAgency, pocName: e.target.value })}
+                      className="h-8 px-2.5 text-xs bg-white border border-[#E4E4E7] rounded-md"
+                    />
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    <input
+                      required
+                      placeholder="Phone"
+                      value={editInlineAgency.pocPhone}
+                      onChange={(e) => setEditInlineAgency({ ...editInlineAgency, pocPhone: e.target.value })}
+                      className="h-8 px-2.5 text-xs bg-white border border-[#E4E4E7] rounded-md"
+                    />
+                    <input
+                      required
+                      type="email"
+                      placeholder="Email"
+                      value={editInlineAgency.pocEmail}
+                      onChange={(e) =>
+                        setEditInlineAgency({
+                          ...editInlineAgency,
+                          pocEmail: e.target.value,
+                          loginId: e.target.value,
+                        })
+                      }
+                      className="h-8 px-2.5 text-xs bg-white border border-[#E4E4E7] rounded-md"
+                    />
+                    <input
+                      required
+                      placeholder="City"
+                      value={editInlineAgency.city}
+                      onChange={(e) => setEditInlineAgency({ ...editInlineAgency, city: e.target.value })}
+                      className="h-8 px-2.5 text-xs bg-white border border-[#E4E4E7] rounded-md"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      required
+                      placeholder="Agency Login ID"
+                      value={editInlineAgency.loginId}
+                      onChange={(e) => setEditInlineAgency({ ...editInlineAgency, loginId: e.target.value })}
+                      className="h-8 px-2.5 text-xs bg-white border border-[#E4E4E7] rounded-md"
+                    />
+                    <input
+                      required
+                      placeholder="Agency Password"
+                      value={editInlineAgency.loginPassword}
+                      onChange={(e) => setEditInlineAgency({ ...editInlineAgency, loginPassword: e.target.value })}
+                      className="h-8 px-2.5 text-xs font-mono-tabular bg-white border border-[#E4E4E7] rounded-md"
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
+          <div className="p-3 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7] space-y-2">
+            <p className="text-xs font-semibold text-[#18181B]">Delegation Permissions</p>
+            <div className="flex flex-wrap gap-4 text-xs text-[#18181B]">
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={editForm.canAssignAgencies}
+                  onChange={(e) => setEditForm({ ...editForm, canAssignAgencies: e.target.checked })}
+                  className="accent-[#FD3752]"
+                />
+                Assign Agencies
+              </label>
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={editForm.canCreateFieldLinks}
+                  onChange={(e) => setEditForm({ ...editForm, canCreateFieldLinks: e.target.checked })}
+                  className="accent-[#FD3752]"
+                />
+                Create Supervisors / Executors
+              </label>
+            </div>
+            <div className="pt-2 border-t border-[#E4E4E7] flex items-center justify-between gap-3">
+              <span className="text-xs font-medium text-[#52525B]">Portal Access Mode</span>
+              <select
+                value={editForm.accessLevel}
+                onChange={(e) => setEditForm({ ...editForm, accessLevel: e.target.value })}
+                className="h-8 px-2.5 text-xs bg-white border border-[#E4E4E7] rounded-md font-medium"
+              >
+                <option value="EDIT">View & Edit</option>
+                <option value="VIEW_ONLY">View Only (Read-Only)</option>
+              </select>
+            </div>
+          </div>
+
           <div className="flex justify-end gap-2 pt-2">
             <Button type="button" variant="outline" onClick={() => setEditBrand(null)}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="primary" disabled={submitting}>
+              {submitting ? "Saving..." : "Save Changes"}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Edit Agency Modal */}
+      <Modal
+        open={!!editAgency}
+        onClose={() => setEditAgency(null)}
+        title={`Edit Agency — ${editAgency?.name ?? ""}`}
+        subtitle="Modify agency details, credentials, permissions, or grant additional asset-wise credits."
+        maxWidth="max-w-2xl"
+      >
+        <form onSubmit={handleEditAgency} className="space-y-3.5">
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-[#18181B] mb-1">Agency Name</label>
+              <input
+                required
+                value={editAgencyForm.name}
+                onChange={(e) => setEditAgencyForm({ ...editAgencyForm, name: e.target.value })}
+                className="w-full h-9 px-3 text-sm border border-[#E4E4E7] rounded-md"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-[#18181B] mb-1">POC Name</label>
+              <input
+                required
+                value={editAgencyForm.pocName}
+                onChange={(e) => setEditAgencyForm({ ...editAgencyForm, pocName: e.target.value })}
+                className="w-full h-9 px-3 text-sm border border-[#E4E4E7] rounded-md"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-3 gap-3">
+            <div>
+              <label className="block text-xs font-medium text-[#18181B] mb-1">Phone</label>
+              <input
+                required
+                value={editAgencyForm.pocPhone}
+                onChange={(e) => setEditAgencyForm({ ...editAgencyForm, pocPhone: e.target.value })}
+                className="w-full h-9 px-3 text-sm border border-[#E4E4E7] rounded-md"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-[#18181B] mb-1">Email</label>
+              <input
+                required
+                type="email"
+                value={editAgencyForm.pocEmail}
+                onChange={(e) => setEditAgencyForm({ ...editAgencyForm, pocEmail: e.target.value })}
+                className="w-full h-9 px-3 text-sm border border-[#E4E4E7] rounded-md"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-[#18181B] mb-1">City</label>
+              <input
+                required
+                value={editAgencyForm.city}
+                onChange={(e) => setEditAgencyForm({ ...editAgencyForm, city: e.target.value })}
+                className="w-full h-9 px-3 text-sm border border-[#E4E4E7] rounded-md"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-3 gap-3 p-3 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7]">
+            <div>
+              <label className="block text-xs font-medium text-[#18181B] mb-1">Agency Login ID</label>
+              <input
+                required
+                value={editAgencyForm.loginId}
+                onChange={(e) => setEditAgencyForm({ ...editAgencyForm, loginId: e.target.value })}
+                className="w-full h-9 px-3 text-sm bg-white border border-[#E4E4E7] rounded-md"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-[#18181B] mb-1">Password</label>
+              <input
+                required
+                value={editAgencyForm.loginPassword}
+                onChange={(e) => setEditAgencyForm({ ...editAgencyForm, loginPassword: e.target.value })}
+                className="w-full h-9 px-3 text-sm font-mono-tabular bg-white border border-[#E4E4E7] rounded-md"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-[#18181B] mb-1">Credits Granted</label>
+              <input
+                readOnly
+                value={
+                  (editAgency?.totalCredits ?? 0) +
+                  editAgencyGrants.reduce((s, g) => s + Number(g.credits || 0), 0)
+                }
+                className="w-full h-9 px-3 text-sm font-mono-tabular bg-white border border-[#E4E4E7] rounded-md"
+              />
+            </div>
+          </div>
+
+          <div className="p-3 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7] space-y-2.5">
+            <div className="flex items-center justify-between">
+              <p className="text-xs font-semibold text-[#18181B]">
+                Asset-Wise Credits ({editAgency?.tasks.length ?? 0} assigned)
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  const list =
+                    assetTypes.length > 0
+                      ? assetTypes
+                      : ["Auto hood", "Cab headrest", "Billboard", "Bus", "Train", "Shop board"];
+                  const used = new Set(editAgencyGrants.map((g) => g.assetType));
+                  const nextAsset = list.find((a) => !used.has(a)) ?? list[0];
+                  setEditAgencyGrants([...editAgencyGrants, { assetType: nextAsset, credits: 100 }]);
+                }}
+              >
+                <Plus className="w-3 h-3" /> Add Asset
+              </Button>
+            </div>
+            {(editAgency?.tasks.length ?? 0) > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {editAgency?.tasks.map((t) => (
+                  <span
+                    key={t.id}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white border border-[#E4E4E7] text-[11px] text-[#18181B]"
+                  >
+                    {t.assetType}: <strong className="font-mono-tabular">{t.allocatedUnits}</strong>
+                  </span>
+                ))}
+              </div>
+            )}
+            {editAgencyGrants.map((row, idx) => (
+              <div key={idx} className="flex items-center gap-2">
+                <select
+                  value={row.assetType}
+                  onChange={(e) => {
+                    const next = [...editAgencyGrants];
+                    next[idx].assetType = e.target.value;
+                    setEditAgencyGrants(next);
+                  }}
+                  className="flex-1 h-8 px-2.5 text-xs border border-[#E4E4E7] rounded-md bg-white"
+                >
+                  {(assetTypes.length > 0
+                    ? assetTypes
+                    : ["Auto hood", "Cab headrest", "Billboard", "Bus", "Train", "Shop board"]
+                  ).map((a) => (
+                    <option key={a} value={a}>{a}</option>
+                  ))}
+                </select>
+                <input
+                  type="number"
+                  min={1}
+                  value={row.credits}
+                  onChange={(e) => {
+                    const next = [...editAgencyGrants];
+                    next[idx].credits = Number(e.target.value);
+                    setEditAgencyGrants(next);
+                  }}
+                  className="w-28 h-8 px-2.5 text-xs font-mono-tabular bg-white border border-[#E4E4E7] rounded-md"
+                />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setEditAgencyGrants(editAgencyGrants.filter((_, i) => i !== idx))}
+                >
+                  <Trash2 className="w-3.5 h-3.5 text-[#DC2626]" />
+                </Button>
+              </div>
+            ))}
+          </div>
+
+          <div className="p-3 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7] space-y-2">
+            <p className="text-xs font-semibold text-[#18181B]">Agency Delegation Permissions</p>
+            <div className="flex flex-wrap gap-4 text-xs text-[#18181B]">
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={editAgencyForm.canWorkWithBrands}
+                  onChange={(e) =>
+                    setEditAgencyForm({ ...editAgencyForm, canWorkWithBrands: e.target.checked })
+                  }
+                  className="accent-[#FD3752]"
+                />
+                Work with Brands
+              </label>
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={editAgencyForm.canSubAssignAgencies}
+                  onChange={(e) =>
+                    setEditAgencyForm({ ...editAgencyForm, canSubAssignAgencies: e.target.checked })
+                  }
+                  className="accent-[#FD3752]"
+                />
+                Sub-assign to other Agencies
+              </label>
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={editAgencyForm.canCreateFieldLinks}
+                  onChange={(e) =>
+                    setEditAgencyForm({ ...editAgencyForm, canCreateFieldLinks: e.target.checked })
+                  }
+                  className="accent-[#FD3752]"
+                />
+                Create Supervisors / Executors
+              </label>
+            </div>
+            <div className="pt-2 border-t border-[#E4E4E7] flex items-center justify-between gap-3">
+              <span className="text-xs font-medium text-[#52525B]">Portal Access Mode</span>
+              <select
+                value={editAgencyForm.accessLevel}
+                onChange={(e) =>
+                  setEditAgencyForm({ ...editAgencyForm, accessLevel: e.target.value })
+                }
+                className="h-8 px-2.5 text-xs bg-white border border-[#E4E4E7] rounded-md font-medium"
+              >
+                <option value="EDIT">View & Edit</option>
+                <option value="VIEW_ONLY">View Only (Read-Only)</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="outline" onClick={() => setEditAgency(null)}>
               Cancel
             </Button>
             <Button type="submit" variant="primary" disabled={submitting}>

@@ -122,7 +122,6 @@ export function CampaignsClient({
             <thead>
               <tr className="border-b border-[#E4E4E7] bg-[#FAFAFA] text-[11px] font-semibold uppercase tracking-wider text-[#52525B]">
                 <th className="py-2.5 px-4">Campaign / Brand</th>
-                <th className="py-2.5 px-3">Mode</th>
                 <th className="py-2.5 px-3">Assigned Agencies</th>
                 <th className="py-2.5 px-3">Verified / Target</th>
                 <th className="py-2.5 px-3">Duration</th>
@@ -143,9 +142,6 @@ export function CampaignsClient({
                     <span className="text-[11px] text-[#52525B]">
                       {c.brandName} · {c.assetType}
                     </span>
-                  </td>
-                  <td className="py-3 px-3">
-                    <StatusBadge status={c.trackingMode} />
                   </td>
                   <td className="py-3 px-3 text-[#52525B]">
                     {c.agencies.join(", ") || "Unassigned"}
@@ -232,7 +228,7 @@ export function CampaignsClient({
             </div>
           </div>
 
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-medium text-[#18181B] mb-1">Asset Type</label>
               <select
@@ -246,17 +242,6 @@ export function CampaignsClient({
                 <option value="Pole Kiosk">Pole Kiosk</option>
                 <option value="Cab / Transit">Cab / Transit</option>
                 <option value="Metro / Mall Branding">Metro / Mall Branding</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-[#18181B] mb-1">Tracking Mode</label>
-              <select
-                value={form.trackingMode}
-                onChange={(e) => setForm({ ...form, trackingMode: e.target.value })}
-                className="w-full h-9 px-2.5 text-sm border border-[#E4E4E7] rounded-md bg-white"
-              >
-                <option value="MOVING">Moving / Transit</option>
-                <option value="FIXED">Fixed OOH Location</option>
               </select>
             </div>
             <div>

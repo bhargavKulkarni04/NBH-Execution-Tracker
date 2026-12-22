@@ -46,7 +46,7 @@ export default async function AdminOverviewPage() {
       id: c.id,
       name: c.name,
       brandId: c.brandId,
-      brandName: c.brand.name,
+      brandName: c.brand?.name ?? "Agency Direct",
       assetType: c.assetType,
       trackingMode: c.trackingMode,
       totalTarget: c.totalTarget,
@@ -69,7 +69,7 @@ export default async function AdminOverviewPage() {
     .map((s) => ({
       id: s.id,
       campaignName: s.campaign.name,
-      brandName: s.campaign.brand.name,
+      brandName: s.campaign.brand?.name ?? "Agency Direct",
       agencyName: s.executorLink.allocation.agency.name,
       executorName: s.executorLink.executorName,
       siteName: s.site?.name ?? s.assetIdentifier ?? "Transit Unit",
