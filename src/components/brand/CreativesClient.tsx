@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import JSZip from "jszip";
 import { Download, Upload } from "lucide-react";
 import { Button, Card } from "@/components/ui/primitives";
+import { useReadOnly } from "@/components/ui/ReadOnlyContext";
 
 interface CampaignOption {
   id: string;
@@ -31,6 +32,7 @@ export function CreativesClient({
   campaigns: CampaignOption[];
 }) {
   const router = useRouter();
+  const isViewOnly = useReadOnly();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [campaignId, setCampaignId] = useState(campaigns[0]?.id ?? "");
@@ -372,11 +374,13 @@ export function CreativesClient({
                 variant="primary"
                 size="lg"
                 className="w-full"
-                disabled={generating || remaining <= 0}
+                disabled={isViewOnly || generating || remaining <= 0}
               >
                 <Download className="w-4 h-4" />
                 <span>
-                  {generating
+                  {isViewOnly
+                    ? "View-Only Access (Generation Disabled)"
+                    : generating
                     ? "Generating ZIP..."
                     : `Generate ${count} Creatives & Download ZIP`}
                 </span>

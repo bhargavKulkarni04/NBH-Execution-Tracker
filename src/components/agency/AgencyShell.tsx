@@ -3,7 +3,8 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { LayoutDashboard, QrCode, Building2, Link2, GitFork, LogOut, Menu, X } from "lucide-react";
+import { LayoutDashboard, QrCode, Building2, Link2, GitFork, ShieldAlert, LogOut, Menu, X } from "lucide-react";
+import { ReadOnlyProvider } from "@/components/ui/ReadOnlyContext";
 import { cn } from "@/lib/utils";
 
 interface AgencyShellProps {
@@ -33,6 +34,7 @@ export function AgencyShell({
 
   const navItems = [
     { href: "/agency", label: "Overview", icon: LayoutDashboard, exact: true },
+    { href: "/agency/queue", label: "Live Proof Feed", icon: ShieldAlert },
     { href: "/agency/creatives", label: "Creative Generator", icon: QrCode },
     ...(canWorkWithBrands
       ? [{ href: "/agency/brands", label: "Client Brands", icon: Building2 }]
@@ -158,7 +160,9 @@ export function AgencyShell({
               <strong>Read-Only Access:</strong> Super Admin has set your account to <strong>View Only</strong>. You can view campaigns, credits, and proof reports, while creating or editing is disabled.
             </div>
           )}
-          {children}
+          <ReadOnlyProvider isReadOnly={accessLevel === "VIEW_ONLY"}>
+            {children}
+          </ReadOnlyProvider>
         </main>
       </div>
     </div>

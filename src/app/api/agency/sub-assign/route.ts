@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
+import { deductAllocationUnits } from "@/lib/tx-guards";
 
 const subAssignSchema = z.object({
   allocationId: z.string().min(1),
@@ -94,29 +95,31 @@ export async function POST(req: Request) {
       );
     }
 
-    await prisma.agencyAllocation.update({
-      where: { id: parentAlloc.id },
-      data: { allocatedUnits: parentAlloc.allocatedUnits - units },
-    });
+    await prisma.$transaction(async (tx) => {
+      const deducted = await deductAllocationUnits(tx, parentAlloc.id, units);
+      if (!deducted) {
+        throw new Error(`Only ${parentAlloc.allocatedUnits} units available to forward.`);
+      }
 
-    const existingTargetAlloc = await prisma.agencyAllocation.findFirst({
-      where: { campaignId: parentAlloc.campaignId, agencyId: targetAgency.id },
-    });
+      const existingTargetAlloc = await tx.agencyAllocation.findFirst({
+        where: { campaignId: parentAlloc.campaignId, agencyId: targetAgency.id },
+      });
 
-    if (existingTargetAlloc) {
-      await prisma.agencyAllocation.update({
-        where: { id: existingTargetAlloc.id },
-        data: { allocatedUnits: existingTargetAlloc.allocatedUnits + units },
-      });
-    } else {
-      await prisma.agencyAllocation.create({
-        data: {
-          campaignId: parentAlloc.campaignId,
-          agencyId: targetAgency.id,
-          allocatedUnits: units,
-        },
-      });
-    }
+      if (existingTargetAlloc) {
+        await tx.agencyAllocation.update({
+          where: { id: existingTargetAlloc.id },
+          data: { allocatedUnits: { increment: units } },
+        });
+      } else {
+        await tx.agencyAllocation.create({
+          data: {
+            campaignId: parentAlloc.campaignId,
+            agencyId: targetAgency.id,
+            allocatedUnits: units,
+          },
+        });
+      }
+    });
 
     await prisma.auditLog.create({
       data: {

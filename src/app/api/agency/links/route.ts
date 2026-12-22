@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { cookies } from "next/headers";
 import crypto from "crypto";
 import { prisma } from "@/lib/db";
 
@@ -57,19 +58,57 @@ export async function POST(req: Request) {
 
 export async function PATCH(req: Request) {
   try {
+    const cookieStore = await cookies();
+    const agencyId = cookieStore.get("nbh_agency_id")?.value;
     const body = await req.json();
-    const { type, id } = body;
+    const { type, id, supervisorLinkId } = body;
+
+    if (!agencyId && supervisorLinkId && type === "EXECUTOR") {
+      const sup = await prisma.supervisorLink.findUnique({ where: { id: supervisorLinkId } });
+      if (!sup || !sup.isActive) {
+        return NextResponse.json({ error: "Supervisor link inactive" }, { status: 403 });
+      }
+      const existing = await prisma.executorLink.findUnique({ where: { id } });
+      if (!existing || existing.allocationId !== sup.allocationId) {
+        return NextResponse.json({ error: "Not found" }, { status: 404 });
+      }
+      const updated = await prisma.executorLink.update({
+        where: { id },
+        data: { isActive: !existing.isActive },
+      });
+      return NextResponse.json(updated);
+    }
+
+    if (!agencyId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+    const agency = await prisma.agency.findUnique({ where: { id: agencyId } });
+    if (!agency || agency.status !== "ACTIVE") {
+      return NextResponse.json({ error: "Agency not active" }, { status: 403 });
+    }
+    if (agency.accessLevel === "VIEW_ONLY") {
+      return NextResponse.json({ error: "Your account is View Only." }, { status: 403 });
+    }
     if (type === "SUPERVISOR") {
-      const existing = await prisma.supervisorLink.findUnique({ where: { id } });
-      if (!existing) return NextResponse.json({ error: "Not found" }, { status: 404 });
+      const existing = await prisma.supervisorLink.findUnique({
+        where: { id },
+        include: { allocation: true },
+      });
+      if (!existing || existing.allocation.agencyId !== agencyId) {
+        return NextResponse.json({ error: "Not found" }, { status: 404 });
+      }
       const updated = await prisma.supervisorLink.update({
         where: { id },
         data: { isActive: !existing.isActive },
       });
       return NextResponse.json(updated);
     }
-    const existing = await prisma.executorLink.findUnique({ where: { id } });
-    if (!existing) return NextResponse.json({ error: "Not found" }, { status: 404 });
+    const existing = await prisma.executorLink.findUnique({
+      where: { id },
+      include: { allocation: true },
+    });
+    if (!existing || existing.allocation.agencyId !== agencyId) {
+      return NextResponse.json({ error: "Not found" }, { status: 404 });
+    }
     const updated = await prisma.executorLink.update({
       where: { id },
       data: { isActive: !existing.isActive },

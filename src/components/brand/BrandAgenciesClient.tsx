@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, Share2, Pencil, Trash2 } from "lucide-react";
 import { Button, Card, Modal, StatusBadge } from "@/components/ui/primitives";
+import { useReadOnly } from "@/components/ui/ReadOnlyContext";
 
 interface CampaignOption {
   id: string;
@@ -35,6 +36,7 @@ export function BrandAgenciesClient({
   assignments: AssignmentRow[];
 }) {
   const router = useRouter();
+  const isViewOnly = useReadOnly();
   const [open, setOpen] = useState(false);
   const [editItem, setEditItem] = useState<AssignmentRow | null>(null);
   const [editForm, setEditForm] = useState({
@@ -205,15 +207,17 @@ export function BrandAgenciesClient({
         </form>
       </Modal>
     </div>
-        <Button
-          variant="primary"
-          size="md"
-          disabled={campaigns.length === 0}
-          onClick={() => setOpen(true)}
-        >
-          <Plus className="w-4 h-4" />
-          <span>Assign Agency</span>
-        </Button>
+        {!isViewOnly && (
+          <Button
+            variant="primary"
+            size="md"
+            disabled={campaigns.length === 0}
+            onClick={() => setOpen(true)}
+          >
+            <Plus className="w-4 h-4" />
+            <span>Assign Agency</span>
+          </Button>
+        )}
         <Modal
         open={!!editItem}
         onClose={() => setEditItem(null)}
@@ -334,31 +338,35 @@ export function BrandAgenciesClient({
                             <span>WhatsApp</span>
                           </Button>
                         </a>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => {
-                            setEditItem(a);
-                            setEditForm({
-                              agencyName: a.agencyName,
-                              pocName: a.pocName,
-                              pocPhone: a.pocPhone,
-                              city: a.city,
-                              allocatedUnits: a.allocatedUnits,
-                            });
-                          }}
-                          title="Edit Units"
-                        >
-                          <Pencil className="w-3.5 h-3.5" />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => handleDelete(a.id)}
-                          title="Remove Agency"
-                        >
-                          <Trash2 className="w-3.5 h-3.5 text-[#DC2626]" />
-                        </Button>
+                        {!isViewOnly && (
+                          <>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => {
+                                setEditItem(a);
+                                setEditForm({
+                                  agencyName: a.agencyName,
+                                  pocName: a.pocName,
+                                  pocPhone: a.pocPhone,
+                                  city: a.city,
+                                  allocatedUnits: a.allocatedUnits,
+                                });
+                              }}
+                              title="Edit Units"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => handleDelete(a.id)}
+                              title="Remove Agency"
+                            >
+                              <Trash2 className="w-3.5 h-3.5 text-[#DC2626]" />
+                            </Button>
+                          </>
+                        )}
                       </div>
                     </td>
                   </tr>

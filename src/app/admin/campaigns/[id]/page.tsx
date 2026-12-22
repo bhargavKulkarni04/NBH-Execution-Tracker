@@ -81,6 +81,7 @@ export default async function CampaignDetailPage({
         gpsLng: s.gpsLng,
         distanceMeters: s.distanceMeters,
         aiScore: s.aiScore,
+        flags: JSON.parse(s.aiFlags || "[]") as string[],
         status: s.status,
         capturedAt: s.capturedAt.toISOString(),
       }))}

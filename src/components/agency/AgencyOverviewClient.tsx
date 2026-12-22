@@ -3,13 +3,15 @@
 import React, { useState, useMemo } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Plus, QrCode, Link2, Trash2, Search } from "lucide-react";
+import { Plus, QrCode, Link2, Trash2, Search, Building2, Share2, Copy, Check, AlertTriangle } from "lucide-react";
 import { Button, Card, Modal, StatusBadge } from "@/components/ui/primitives";
+import { useReadOnly } from "@/components/ui/ReadOnlyContext";
 import { formatDate } from "@/lib/utils";
 
 interface CampaignRow {
   id: string;
   name: string;
+  brandId?: string | null;
   brandName: string;
   assetType: string;
   allocatedUnits: number;
@@ -20,6 +22,18 @@ interface CampaignRow {
   status: string;
 }
 
+interface FlaggedSub {
+  id: string;
+  campaignId: string;
+  campaignName: string;
+  executorName: string;
+  status: string;
+  aiScore: number;
+  reason: string;
+  imageUrl: string;
+  capturedAt: string;
+}
+
 export function AgencyOverviewClient({
   agencyName,
   totalCredits,
@@ -28,6 +42,7 @@ export function AgencyOverviewClient({
   brands,
   canWorkWithBrands,
   canCreateFieldLinks,
+  flaggedSubmissions = [],
   campaigns,
 }: {
   agencyName: string;
@@ -37,9 +52,11 @@ export function AgencyOverviewClient({
   brands: { id: string; name: string }[];
   canWorkWithBrands: boolean;
   canCreateFieldLinks: boolean;
+  flaggedSubmissions?: FlaggedSub[];
   campaigns: CampaignRow[];
 }) {
   const router = useRouter();
+  const isViewOnly = useReadOnly();
   const [search, setSearch] = useState("");
   const [brandFilter, setBrandFilter] = useState("ALL");
   const [assetFilter, setAssetFilter] = useState("ALL");
@@ -57,6 +74,52 @@ export function AgencyOverviewClient({
   const [assetGrants, setAssetGrants] = useState<{ assetType: string; credits: number }[]>([
     { assetType: assetTypes[0] ?? "Auto hood", credits: Math.min(100, Math.max(1, remainingCredits)) },
   ]);
+  const [assignCamp, setAssignCamp] = useState<CampaignRow | null>(null);
+  const [assignBrandId, setAssignBrandId] = useState("");
+  const [inlineBrand, setInlineBrand] = useState({
+    name: "",
+    contactName: "",
+    contactEmail: "",
+    contactPhone: "",
+    loginPassword: Math.random().toString(36).slice(-8),
+  });
+  const [shareBrand, setShareBrand] = useState<{
+    name: string;
+    contactName: string;
+    contactPhone: string;
+    loginId: string;
+    loginPassword: string;
+  } | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  const handleAssignBrand = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!assignCamp) return;
+    setSubmitting(true);
+    setError("");
+    try {
+      const res = await fetch("/api/agency/campaigns", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          campaignId: assignCamp.id,
+          brandId: assignBrandId === "__NEW__" ? undefined : assignBrandId || undefined,
+          newBrand: assignBrandId === "__NEW__" ? inlineBrand : undefined,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to assign brand");
+      setAssignCamp(null);
+      if (assignBrandId === "__NEW__" && data.brand) {
+        setShareBrand(data.brand);
+      }
+      router.refresh();
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Failed to assign brand");
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   const totalCodes = campaigns.reduce((s, c) => s + c.codesIssued, 0);
   const totalUploads = campaigns.reduce((s, c) => s + c.uploadsCount, 0);
@@ -114,7 +177,7 @@ export function AgencyOverviewClient({
           </p>
         </div>
         <div className="flex items-center gap-2">
-          {remainingCredits > 0 && brands.length > 0 && (
+          {!isViewOnly && remainingCredits > 0 && brands.length > 0 && (
             <Button variant="primary" size="sm" onClick={() => setCreateOpen(true)}>
               <Plus className="w-3.5 h-3.5" />
               <span>New Campaign ({remainingCredits} credits left)</span>
@@ -164,6 +227,46 @@ export function AgencyOverviewClient({
           </p>
         </Card>
       </div>
+
+      {/* Flagged & Rejected Proof Alerts */}
+      {flaggedSubmissions.length > 0 && (
+        <Card className="p-4 border-[#FDE68A] bg-[#FFFBEB]/50 space-y-3">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 text-[#B45309]" />
+              <h2 className="text-sm font-semibold text-[#18181B]">
+                Live Proof Alerts — Needs Retake / Review ({flaggedSubmissions.length})
+              </h2>
+            </div>
+            <span className="text-[11px] text-[#92400E]">Click any item to open campaign proofs</span>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+            {flaggedSubmissions.map((fs) => (
+              <Link
+                key={fs.id}
+                href={`/agency/campaigns/${fs.campaignId}`}
+                className="p-2.5 rounded-lg bg-white border border-[#E4E4E7] hover:border-[#FD3752] flex items-center gap-3 text-xs transition-colors"
+              >
+                <img
+                  src={fs.imageUrl}
+                  alt={fs.campaignName}
+                  className="w-12 h-12 rounded object-contain bg-zinc-950 border border-[#E4E4E7] shrink-0"
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-[#18181B] truncate">{fs.campaignName}</span>
+                    <StatusBadge status={fs.status} />
+                  </div>
+                  <p className="text-[11px] text-[#52525B] truncate">
+                    Executor: {fs.executorName} · AI {fs.aiScore}%
+                  </p>
+                  <p className="text-[11px] text-[#B45309] truncate mt-0.5">{fs.reason}</p>
+                </div>
+              </Link>
+            ))}
+          </div>
+        </Card>
+      )}
 
       {/* Campaigns Table */}
       <Card className="overflow-hidden">
@@ -257,7 +360,25 @@ export function AgencyOverviewClient({
                         {c.name}
                       </Link>
                     </td>
-                    <td className="py-3 px-3 font-medium text-[#18181B]">{c.brandName}</td>
+                    <td className="py-3 px-3 font-medium text-[#18181B]">
+                      <div className="flex items-center gap-2">
+                        <span>{c.brandName}</span>
+                        {canWorkWithBrands && !isViewOnly && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setAssignCamp(c);
+                              setAssignBrandId(c.brandId ?? "");
+                              setError("");
+                            }}
+                            className="text-[11px] font-semibold text-[#FD3752] hover:underline cursor-pointer inline-flex items-center gap-0.5"
+                          >
+                            <Building2 className="w-3 h-3" />
+                            {c.brandId ? "Change" : "Assign Brand"}
+                          </button>
+                        )}
+                      </div>
+                    </td>
                     <td className="py-3 px-3 text-[#52525B]">{c.assetType}</td>
                     <td className="py-3 px-3 font-mono-tabular font-medium">
                       {c.allocatedUnits.toLocaleString()}
@@ -390,6 +511,153 @@ export function AgencyOverviewClient({
             </Button>
           </div>
         </form>
+      </Modal>
+
+      {/* Assign Client Brand Modal (matches NBH Admin inline pattern) */}
+      <Modal
+        open={!!assignCamp}
+        onClose={() => setAssignCamp(null)}
+        title={`Assign Client Brand — ${assignCamp?.name ?? ""}`}
+        subtitle="Link this allotted asset task to a Client Brand (View-Only Portal Access)."
+      >
+        <form onSubmit={handleAssignBrand} className="space-y-3.5">
+          {error && <p className="text-xs text-[#DC2626] bg-[#FEE2E2] p-2 rounded">{error}</p>}
+          <div>
+            <label className="block text-xs font-medium text-[#18181B] mb-1">
+              Select Client Brand
+            </label>
+            <select
+              required
+              value={assignBrandId}
+              onChange={(e) => setAssignBrandId(e.target.value)}
+              className="w-full h-9 px-2.5 text-sm border border-[#E4E4E7] rounded-md bg-white"
+            >
+              <option value="">Choose a Brand...</option>
+              <option value="__NEW__">+ Create New Client Brand inline...</option>
+              {brands.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {assignBrandId === "__NEW__" && (
+            <div className="p-3 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7] space-y-2">
+              <div className="flex items-center justify-between">
+                <p className="text-[11px] font-semibold text-[#18181B]">
+                  New Client Brand Details & Credentials
+                </p>
+                <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-[#FFFBEB] text-[#B45309] border border-[#FDE68A]">
+                  View Only Access
+                </span>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  required
+                  placeholder="Brand Name (e.g., Swiggy)"
+                  value={inlineBrand.name}
+                  onChange={(e) => setInlineBrand({ ...inlineBrand, name: e.target.value })}
+                  className="h-8 px-2.5 text-xs bg-white border border-[#E4E4E7] rounded-md"
+                />
+                <input
+                  required
+                  placeholder="Contact Name"
+                  value={inlineBrand.contactName}
+                  onChange={(e) => setInlineBrand({ ...inlineBrand, contactName: e.target.value })}
+                  className="h-8 px-2.5 text-xs bg-white border border-[#E4E4E7] rounded-md"
+                />
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <input
+                  required
+                  placeholder="Phone (WhatsApp)"
+                  value={inlineBrand.contactPhone}
+                  onChange={(e) => setInlineBrand({ ...inlineBrand, contactPhone: e.target.value })}
+                  className="h-8 px-2.5 text-xs bg-white border border-[#E4E4E7] rounded-md"
+                />
+                <input
+                  required
+                  type="email"
+                  placeholder="Email (Login ID)"
+                  value={inlineBrand.contactEmail}
+                  onChange={(e) => setInlineBrand({ ...inlineBrand, contactEmail: e.target.value })}
+                  className="h-8 px-2.5 text-xs bg-white border border-[#E4E4E7] rounded-md"
+                />
+                <input
+                  required
+                  placeholder="Password"
+                  value={inlineBrand.loginPassword}
+                  onChange={(e) => setInlineBrand({ ...inlineBrand, loginPassword: e.target.value })}
+                  className="h-8 px-2.5 text-xs font-mono-tabular bg-white border border-[#E4E4E7] rounded-md"
+                />
+              </div>
+            </div>
+          )}
+
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="outline" onClick={() => setAssignCamp(null)}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="primary" disabled={submitting}>
+              {submitting ? "Assigning..." : "Assign to Brand"}
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Share Client Brand View-Only Access Modal */}
+      <Modal
+        open={!!shareBrand}
+        onClose={() => setShareBrand(null)}
+        title={`Brand View-Only Access — ${shareBrand?.name ?? ""}`}
+        subtitle="Share these credentials so the Brand can log in at /brand-login and monitor live execution."
+      >
+        {shareBrand && (
+          <div className="space-y-4">
+            <div className="p-3.5 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7] space-y-2 text-xs font-mono-tabular">
+              <div className="flex justify-between">
+                <span className="text-[#52525B]">Login URL:</span>
+                <span className="font-semibold text-[#18181B]">/brand-login</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-[#52525B]">Login ID:</span>
+                <span className="font-semibold text-[#18181B]">{shareBrand.loginId}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-[#52525B]">Password:</span>
+                <span className="font-semibold text-[#18181B]">{shareBrand.loginPassword}</span>
+              </div>
+            </div>
+            <div className="flex items-center justify-end gap-2">
+              <Button
+                variant="outline"
+                onClick={() => {
+                  navigator.clipboard.writeText(
+                    `Portal: ${window.location.origin}/brand-login\nLogin ID: ${shareBrand.loginId}\nPassword: ${shareBrand.loginPassword}`
+                  );
+                  setCopied(true);
+                  setTimeout(() => setCopied(false), 2000);
+                }}
+              >
+                {copied ? <Check className="w-4 h-4 text-[#16A34A]" /> : <Copy className="w-4 h-4" />}
+                <span>{copied ? "Copied!" : "Copy Details"}</span>
+              </Button>
+              <a
+                href={`https://wa.me/${shareBrand.contactPhone.replace(/[^0-9]/g, "")}?text=${encodeURIComponent(
+                  `Hi ${shareBrand.contactName}, your NoBrokerHood OOH Brand Portal (View-Only) is ready:\nURL: ${window.location.origin}/brand-login\nLogin ID: ${shareBrand.loginId}\nPassword: ${shareBrand.loginPassword}`
+                )}`}
+                target="_blank"
+                rel="noreferrer"
+              >
+                <Button variant="primary">
+                  <Share2 className="w-4 h-4" />
+                  <span>Send on WhatsApp</span>
+                </Button>
+              </a>
+            </div>
+          </div>
+        )}
       </Modal>
     </div>
   );

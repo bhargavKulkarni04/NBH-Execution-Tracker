@@ -4,7 +4,7 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Download, Pause, Play, MapPin } from "lucide-react";
-import { Button, Card, StatusBadge } from "@/components/ui/primitives";
+import { Button, Card, Modal, StatusBadge } from "@/components/ui/primitives";
 import { GpsMap } from "@/components/ui/GpsMap";
 import { formatDate, formatDateTime } from "@/lib/utils";
 
@@ -46,6 +46,7 @@ interface SubmissionInfo {
   gpsLng: number;
   distanceMeters: number;
   aiScore: number;
+  flags?: string[];
   status: string;
   capturedAt: string;
 }
@@ -61,6 +62,7 @@ export function CampaignDetailClient({
 }) {
   const router = useRouter();
   const [tab, setTab] = useState<"AGENCIES" | "SUBMISSIONS" | "MAP">("SUBMISSIONS");
+  const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
 
   const toggleStatus = async () => {
     const next = campaign.status === "ACTIVE" ? "PAUSED" : "ACTIVE";
@@ -243,7 +245,8 @@ export function CampaignDetailClient({
               <img
                 src={s.imageUrl}
                 alt={s.siteName}
-                className="w-full h-44 object-cover border-b border-[#E4E4E7]"
+                onClick={() => setLightboxUrl(s.imageUrl)}
+                className="w-full h-48 object-contain bg-zinc-950 border-b border-[#E4E4E7] cursor-pointer hover:opacity-95"
               />
               <div className="p-3.5 space-y-2 text-xs">
                 <div className="flex items-start justify-between gap-2">
@@ -255,6 +258,11 @@ export function CampaignDetailClient({
                   </div>
                   <StatusBadge status={s.status} />
                 </div>
+                {s.flags && s.flags.length > 0 && (
+                  <p className="text-[11px] text-[#52525B] bg-[#FAFAFA] border border-[#E4E4E7] rounded px-2 py-1">
+                    {s.flags.join(" · ")}
+                  </p>
+                )}
                 <div className="flex items-center justify-between text-[11px] text-[#52525B] font-mono-tabular pt-1 border-t border-[#E4E4E7]">
                   <span>AI {s.aiScore}% · {s.distanceMeters}m</span>
                   <span>{formatDateTime(s.capturedAt)}</span>
@@ -281,6 +289,21 @@ export function CampaignDetailClient({
           />
         </Card>
       )}
+
+      <Modal
+        open={!!lightboxUrl}
+        onClose={() => setLightboxUrl(null)}
+        title="Full Proof Photo"
+        maxWidth="max-w-4xl"
+      >
+        {lightboxUrl && (
+          <img
+            src={lightboxUrl}
+            alt="Full Proof"
+            className="w-full max-h-[80vh] object-contain rounded-lg bg-zinc-950"
+          />
+        )}
+      </Modal>
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
+import { isAdminAuthenticated } from "@/lib/admin-auth";
 
 const createSiteSchema = z.object({
   name: z.string().min(2),
@@ -18,6 +19,9 @@ const bulkSchema = z.object({
 
 export async function POST(req: Request) {
   try {
+    if (!(await isAdminAuthenticated())) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
     const body = await req.json();
 
     if (Array.isArray(body.sites)) {

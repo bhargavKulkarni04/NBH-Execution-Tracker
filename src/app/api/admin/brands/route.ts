@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
+import { isAdminAuthenticated } from "@/lib/admin-auth";
 
 const createBrandSchema = z.object({
   name: z.string().min(2),
@@ -87,6 +88,9 @@ const patchBrandSchema = z.object({
 
 export async function POST(req: Request) {
   try {
+    if (!(await isAdminAuthenticated())) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
     const body = await req.json();
     const parsed = createBrandSchema.safeParse(body);
     if (!parsed.success) {
@@ -254,6 +258,9 @@ export async function POST(req: Request) {
 
 export async function PATCH(req: Request) {
   try {
+    if (!(await isAdminAuthenticated())) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
     const body = await req.json();
     const parsed = patchBrandSchema.safeParse(body);
     if (!parsed.success) {
@@ -272,7 +279,7 @@ export async function PATCH(req: Request) {
       }
       const updated = await prisma.brand.update({
         where: { id: existing.id },
-        data: { totalCredits: existing.totalCredits + delta },
+        data: { totalCredits: { increment: delta } },
       });
       await prisma.creditLedger.create({
         data: {
@@ -421,6 +428,9 @@ export async function PATCH(req: Request) {
 
 export async function DELETE(req: Request) {
   try {
+    if (!(await isAdminAuthenticated())) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
     const { searchParams } = new URL(req.url);
     const id = searchParams.get("id");
     if (!id) return NextResponse.json({ error: "Missing id" }, { status: 400 });

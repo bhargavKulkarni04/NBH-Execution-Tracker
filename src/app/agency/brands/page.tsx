@@ -11,17 +11,35 @@ export default async function AgencyBrandsPage() {
   const agencyId = cookieStore.get("nbh_agency_id")?.value;
   if (!agencyId) redirect("/agency-login");
 
-  const agency = await prisma.agency.findUnique({ where: { id: agencyId } });
+  const agency = await prisma.agency.findUnique({
+    where: { id: agencyId },
+    include: {
+      allocations: {
+        include: { campaign: true },
+        orderBy: { createdAt: "desc" },
+      },
+    },
+  });
   if (!agency || !agency.canWorkWithBrands) redirect("/agency");
 
   const brands = await prisma.brand.findMany({
     where: { planName: `Via ${agency.name}` },
+    include: { campaigns: true },
     orderBy: { createdAt: "desc" },
   });
 
   return (
     <AgencyBrandsClient
       agencyName={agency.name}
+      allottedTasks={agency.allocations
+        .filter((a) => a.allocatedUnits > 0)
+        .map((a) => ({
+          campaignId: a.campaignId,
+          name: a.campaign.name,
+          assetType: a.campaign.assetType,
+          allocatedUnits: a.allocatedUnits,
+          assignedBrandId: a.campaign.brandId,
+        }))}
       brands={brands.map((b) => ({
         id: b.id,
         name: b.name,
@@ -30,6 +48,7 @@ export default async function AgencyBrandsPage() {
         contactPhone: b.contactPhone,
         loginId: b.loginId,
         loginPassword: b.loginPassword,
+        assignedAssets: b.campaigns.map((c) => `${c.assetType} (${c.totalTarget})`),
         status: b.status,
       }))}
     />

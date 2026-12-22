@@ -51,9 +51,13 @@ const REJECT_REASONS = [
 export function QueueClient({
   submissions,
   initialFocusId,
+  readOnly = false,
+  reviewApiPath = "/api/admin/queue",
 }: {
   submissions: QueueItem[];
   initialFocusId?: string;
+  readOnly?: boolean;
+  reviewApiPath?: string;
 }) {
   const router = useRouter();
   const [filter, setFilter] = useState<"FLAGGED" | "APPROVED" | "REJECTED" | "ALL">("FLAGGED");
@@ -77,7 +81,7 @@ export function QueueClient({
       if (!activeItem || submitting) return;
       setSubmitting(true);
       try {
-        const res = await fetch("/api/admin/queue", {
+        const res = await fetch(reviewApiPath, {
           method: "PATCH",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -95,11 +99,12 @@ export function QueueClient({
         setSubmitting(false);
       }
     },
-    [activeItem, submitting, router]
+    [activeItem, submitting, router, reviewApiPath]
   );
 
   // Keyboard shortcuts: A = Approve, R = Reject modal
   useEffect(() => {
+    if (readOnly) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (rejectModalOpen || zoomOpen) return;
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
@@ -111,7 +116,7 @@ export function QueueClient({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [activeItem, rejectModalOpen, zoomOpen, handleDecision]);
+  }, [activeItem, rejectModalOpen, zoomOpen, handleDecision, readOnly]);
 
   const counts = {
     FLAGGED: submissions.filter((s) => s.status === "FLAGGED").length,
@@ -124,9 +129,11 @@ export function QueueClient({
     <div className="space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold text-[#18181B]">Live Proof Feed (View-Only)</h1>
+          <h1 className="text-xl font-bold text-[#18181B]">
+            {readOnly ? "Live Proof Feed (View-Only)" : "Live Proof Feed"}
+          </h1>
           <p className="text-sm text-[#52525B]">
-            Full Super Admin visibility across all OOH proof photos, GPS telemetry, and AI verification status.
+            Full visibility across all OOH proof photos, GPS telemetry, and AI verification status.
           </p>
         </div>
 
@@ -222,6 +229,26 @@ export function QueueClient({
                     {activeItem.brandName} → {activeItem.campaignName} ({activeItem.assetType})
                   </p>
                 </div>
+                {!readOnly && (
+                  <div className="flex items-center gap-2 shrink-0">
+                    <Button
+                      variant="success"
+                      size="sm"
+                      disabled={submitting}
+                      onClick={() => handleDecision("APPROVED")}
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5" /> Approve
+                    </Button>
+                    <Button
+                      variant="danger"
+                      size="sm"
+                      disabled={submitting}
+                      onClick={() => setRejectModalOpen(true)}
+                    >
+                      <XCircle className="w-3.5 h-3.5" /> Reject
+                    </Button>
+                  </div>
+                )}
               </div>
 
               {/* Flags Banner */}
@@ -236,17 +263,19 @@ export function QueueClient({
               )}
 
               {/* Photo Comparison */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <p className="text-xs font-semibold text-[#52525B] mb-1.5">
-                    Reference Creative
-                  </p>
-                  <img
-                    src={activeItem.referenceCreativeUrl}
-                    alt="Reference Creative"
-                    className="w-full h-56 object-cover rounded-lg border border-[#E4E4E7]"
-                  />
-                </div>
+              <div className={`grid grid-cols-1 ${activeItem.referenceCreativeUrl ? "md:grid-cols-2" : ""} gap-4`}>
+                {activeItem.referenceCreativeUrl && (
+                  <div>
+                    <p className="text-xs font-semibold text-[#52525B] mb-1.5">
+                      Reference Creative
+                    </p>
+                    <img
+                      src={activeItem.referenceCreativeUrl}
+                      alt="Reference Creative"
+                      className="w-full h-56 object-contain bg-zinc-950 rounded-lg border border-[#E4E4E7]"
+                    />
+                  </div>
+                )}
 
                 <div>
                   <div className="flex items-center justify-between mb-1.5">
@@ -258,17 +287,31 @@ export function QueueClient({
                       onClick={() => setZoomOpen(true)}
                       className="text-xs text-[#FD3752] font-medium inline-flex items-center gap-1 hover:underline cursor-pointer"
                     >
-                      <ZoomIn className="w-3.5 h-3.5" /> Zoom
+                      <ZoomIn className="w-3.5 h-3.5" /> Full View
                     </button>
                   </div>
                   <img
                     src={activeItem.imageUrl}
                     alt="Captured Proof"
                     onClick={() => setZoomOpen(true)}
-                    className="w-full h-56 object-cover rounded-lg border border-[#E4E4E7] cursor-pointer hover:opacity-95"
+                    className="w-full h-64 object-contain bg-zinc-950 rounded-lg border border-[#E4E4E7] cursor-pointer hover:opacity-95"
                   />
                 </div>
               </div>
+
+              {/* AI Reason & Flags (shown for both Accepted and Flagged/Rejected) */}
+              {activeItem.aiFlags.length > 0 && (
+                <div className="p-3 rounded-lg bg-[#FAFAFA] border border-[#E4E4E7] space-y-1">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-[#52525B]">
+                    AI Verification Notes
+                  </p>
+                  <ul className="space-y-0.5 text-xs text-[#18181B]">
+                    {activeItem.aiFlags.map((f: string, i: number) => (
+                      <li key={i}>• {f}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
 
               {/* Duplicate Match Comparison if flagged */}
               {activeItem.duplicateMatchUrl && (

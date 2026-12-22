@@ -35,6 +35,30 @@ export default async function AgencyOverviewPage() {
   const clientBrands = allBrands.filter((b) => b.planName === `Via ${agency.name}`);
   const selectableBrands = clientBrands.length > 0 ? clientBrands : allBrands;
 
+  const flaggedSubmissions = agency.allocations
+    .flatMap((a) =>
+      a.executorLinks.flatMap((el) =>
+        el.submissions
+          .filter((s) => s.status === "FLAGGED" || s.status === "REJECTED")
+          .map((s) => {
+            const parsedFlags = JSON.parse(s.aiFlags || "[]") as string[];
+            return {
+              id: s.id,
+              campaignId: a.campaign.id,
+              campaignName: a.campaign.name,
+              executorName: el.executorName,
+              status: s.status,
+              aiScore: s.aiScore,
+              reason: s.rejectionReason || parsedFlags.join(" · ") || "Needs review",
+              imageUrl: s.imageUrl,
+              capturedAt: s.capturedAt.toISOString(),
+            };
+          })
+      )
+    )
+    .sort((a, b) => new Date(b.capturedAt).getTime() - new Date(a.capturedAt).getTime())
+    .slice(0, 8);
+
   return (
     <AgencyOverviewClient
       agencyName={agency.name}
@@ -44,10 +68,12 @@ export default async function AgencyOverviewPage() {
       brands={selectableBrands.map((b) => ({ id: b.id, name: b.name }))}
       canWorkWithBrands={agency.canWorkWithBrands}
       canCreateFieldLinks={agency.canCreateFieldLinks}
+      flaggedSubmissions={flaggedSubmissions}
       campaigns={agency.allocations.map((a) => ({
         id: a.campaign.id,
         name: a.campaign.name,
-        brandName: a.campaign.brand?.name ?? agency.name,
+        brandId: a.campaign.brandId,
+        brandName: a.campaign.brand?.name ?? "Unassigned",
         assetType: a.campaign.assetType,
         allocatedUnits: a.allocatedUnits,
         codesIssued: a.campaign.creativeCodes.length,

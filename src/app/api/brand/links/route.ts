@@ -85,3 +85,49 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Failed to create link" }, { status: 500 });
   }
 }
+
+export async function PATCH(req: Request) {
+  try {
+    const cookieStore = await cookies();
+    const brandId = cookieStore.get("nbh_brand_id")?.value;
+    if (!brandId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+    const brand = await prisma.brand.findUnique({ where: { id: brandId } });
+    if (!brand || brand.accessLevel === "VIEW_ONLY") {
+      return NextResponse.json({ error: "Your account is View Only." }, { status: 403 });
+    }
+
+    const body = await req.json();
+    const { type, id } = body;
+    if (type === "SUPERVISOR") {
+      const existing = await prisma.supervisorLink.findUnique({
+        where: { id },
+        include: { allocation: { include: { campaign: true } } },
+      });
+      if (!existing || existing.allocation.campaign.brandId !== brandId) {
+        return NextResponse.json({ error: "Not found" }, { status: 404 });
+      }
+      const updated = await prisma.supervisorLink.update({
+        where: { id },
+        data: { isActive: !existing.isActive },
+      });
+      return NextResponse.json(updated);
+    }
+
+    const existing = await prisma.executorLink.findUnique({
+      where: { id },
+      include: { allocation: { include: { campaign: true } } },
+    });
+    if (!existing || existing.allocation.campaign.brandId !== brandId) {
+      return NextResponse.json({ error: "Not found" }, { status: 404 });
+    }
+    const updated = await prisma.executorLink.update({
+      where: { id },
+      data: { isActive: !existing.isActive },
+    });
+    return NextResponse.json(updated);
+  } catch (err) {
+    console.error(err);
+    return NextResponse.json({ error: "Failed to toggle link" }, { status: 500 });
+  }
+}

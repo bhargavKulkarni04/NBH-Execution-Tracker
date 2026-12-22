@@ -44,6 +44,7 @@ export function SupervisorClient({
   const [phone, setPhone] = useState("");
   const [targetUnits, setTargetUnits] = useState(50);
   const [submitting, setSubmitting] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
@@ -84,12 +85,18 @@ export function SupervisorClient({
   };
 
   const toggleExecutor = async (id: string) => {
-    await fetch("/api/agency/links", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ type: "EXECUTOR", id }),
-    });
-    router.refresh();
+    if (busyId) return;
+    setBusyId(id);
+    try {
+      await fetch("/api/agency/links", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ type: "EXECUTOR", id, supervisorLinkId }),
+      });
+      router.refresh();
+    } finally {
+      setBusyId(null);
+    }
   };
 
   const totalUploads = executors.reduce((s, e) => s + e.uploads, 0);
@@ -175,7 +182,7 @@ export function SupervisorClient({
                       <Share2 className="w-3.5 h-3.5 text-[#FD3752]" />
                     </Button>
                   </a>
-                  <Button variant="ghost" size="sm" onClick={() => toggleExecutor(ex.id)}>
+                  <Button variant="ghost" size="sm" disabled={busyId === ex.id} onClick={() => toggleExecutor(ex.id)}>
                     <Power className={`w-3.5 h-3.5 ${ex.isActive ? "text-[#16A34A]" : "text-[#DC2626]"}`} />
                   </Button>
                 </div>

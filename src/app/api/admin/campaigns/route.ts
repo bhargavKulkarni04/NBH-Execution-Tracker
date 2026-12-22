@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
+import { isAdminAuthenticated } from "@/lib/admin-auth";
 
 const createCampaignSchema = z.object({
   name: z.string().min(2),
@@ -23,6 +24,9 @@ const patchCampaignSchema = z.object({
 
 export async function POST(req: Request) {
   try {
+    if (!(await isAdminAuthenticated())) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
     const body = await req.json();
     const parsed = createCampaignSchema.safeParse(body);
     if (!parsed.success) {
@@ -101,6 +105,9 @@ export async function POST(req: Request) {
 
 export async function PATCH(req: Request) {
   try {
+    if (!(await isAdminAuthenticated())) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
     const body = await req.json();
     const parsed = patchCampaignSchema.safeParse(body);
     if (!parsed.success) {

@@ -42,6 +42,7 @@ export default async function BrandLinksPage() {
         phone: s.phone,
         token: s.token,
         isActive: s.isActive,
+        createdAt: s.createdAt.toISOString(),
       }))
     ),
     executors: c.allocations.flatMap((a) =>
@@ -53,6 +54,7 @@ export default async function BrandLinksPage() {
         targetUnits: e.targetUnits,
         uploads: e.submissions.length,
         isActive: e.isActive,
+        createdAt: e.createdAt.toISOString(),
       }))
     ),
   }));

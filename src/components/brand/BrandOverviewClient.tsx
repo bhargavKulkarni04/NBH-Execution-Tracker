@@ -4,6 +4,7 @@ import React, { useState, useMemo } from "react";
 import Link from "next/link";
 import { Search, QrCode, Users } from "lucide-react";
 import { Card, StatusBadge, Button } from "@/components/ui/primitives";
+import { useReadOnly } from "@/components/ui/ReadOnlyContext";
 import { formatDate } from "@/lib/utils";
 
 interface CampaignRow {
@@ -37,6 +38,7 @@ export function BrandOverviewClient({
   canAssignAgencies: boolean;
   campaigns: CampaignRow[];
 }) {
+  const isViewOnly = useReadOnly();
   const [search, setSearch] = useState("");
   const [assetFilter, setAssetFilter] = useState("ALL");
   const [agencyFilter, setAgencyFilter] = useState("ALL");
@@ -71,32 +73,80 @@ export function BrandOverviewClient({
             Plan: <span className="font-medium text-[#18181B]">{planName}</span> · Generate unique-coded creatives and forward campaigns to Agencies.
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          <Link href="/brand/creatives">
-            <Button variant="primary" size="sm">
-              <QrCode className="w-3.5 h-3.5" />
-              <span>Generate Coded Creatives</span>
-            </Button>
-          </Link>
-          {canAssignAgencies && (
-            <Link href="/brand/agencies">
-              <Button variant="outline" size="sm">
-                <Users className="w-3.5 h-3.5" />
-                <span>Assign Agency</span>
+        {!isViewOnly && (
+          <div className="flex items-center gap-2">
+            <Link href="/brand/creatives">
+              <Button variant="primary" size="sm">
+                <QrCode className="w-3.5 h-3.5" />
+                <span>Generate Coded Creatives</span>
               </Button>
             </Link>
-          )}
-        </div>
+            {canAssignAgencies && (
+              <Link href="/brand/agencies">
+                <Button variant="outline" size="sm">
+                  <Users className="w-3.5 h-3.5" />
+                  <span>Assign Agency</span>
+                </Button>
+              </Link>
+            )}
+          </div>
+        )}
       </div>
 
-      {/* KPI Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <Card className="p-4">
-          <p className="text-xs font-medium text-[#52525B]">Total Credits Granted</p>
-          <p className="text-2xl font-bold font-mono-tabular text-[#18181B] mt-1">
-            {totalCredits.toLocaleString()}
-          </p>
-        </Card>
+      {/* Assigned Assets Breakdown (View-Only Table) */}
+      <Card className="overflow-hidden">
+        <div className="px-4 py-3 border-b border-[#E4E4E7] flex items-center justify-between">
+          <div>
+            <h2 className="text-sm font-semibold text-[#18181B]">Assigned Asset Tasks Breakdown</h2>
+            <p className="text-[11px] text-[#52525B]">
+              View-only asset-wise credit allocation granted by NoBrokerHood Admin
+            </p>
+          </div>
+          <span className="text-xs font-mono-tabular font-semibold text-[#18181B] px-2.5 py-1 rounded bg-[#FAFAFA] border border-[#E4E4E7]">
+            Total Credits: {totalCredits.toLocaleString()}
+          </span>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr className="border-b border-[#E4E4E7] bg-[#FAFAFA] text-[11px] font-semibold uppercase tracking-wider text-[#52525B]">
+                <th className="py-2 px-4">Asset Type</th>
+                <th className="py-2 px-3">Campaigns</th>
+                <th className="py-2 px-3">Assigned Credits</th>
+                <th className="py-2 px-4 text-right">Codes Issued</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#E4E4E7]">
+              {Object.entries(
+                campaigns.reduce<Record<string, { count: number; credits: number; codes: number }>>(
+                  (acc, c) => {
+                    if (!acc[c.assetType]) acc[c.assetType] = { count: 0, credits: 0, codes: 0 };
+                    acc[c.assetType].count += 1;
+                    acc[c.assetType].credits += c.totalTarget;
+                    acc[c.assetType].codes += c.codesIssued;
+                    return acc;
+                  },
+                  {}
+                )
+              ).map(([asset, row]) => (
+                <tr key={asset} className="hover:bg-[#FAFAFA]">
+                  <td className="py-2.5 px-4 font-semibold text-[#18181B]">{asset}</td>
+                  <td className="py-2.5 px-3 font-mono-tabular text-[#52525B]">{row.count}</td>
+                  <td className="py-2.5 px-3 font-mono-tabular font-semibold text-[#FD3752]">
+                    {row.credits.toLocaleString()}
+                  </td>
+                  <td className="py-2.5 px-4 text-right font-mono-tabular text-[#18181B]">
+                    {row.codes.toLocaleString()}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+
+      {/* 3 KPI Cards Below */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <Card className="p-4">
           <p className="text-xs font-medium text-[#52525B]">Active Campaigns</p>
           <p className="text-2xl font-bold font-mono-tabular text-[#FD3752] mt-1">

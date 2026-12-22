@@ -2,13 +2,18 @@ import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
+import { deductAllocationUnits } from "@/lib/tx-guards";
 
 const schema = z.object({
-  name: z.string().min(2),
-  contactName: z.string().min(2),
+  name: z.string().min(1),
+  contactName: z.string().min(1),
   contactEmail: z.string().email(),
   contactPhone: z.string().min(6),
   loginPassword: z.string().min(4),
+  campaignIds: z.array(z.string()).optional(),
+  taskGrants: z
+    .array(z.object({ campaignId: z.string().min(1), units: z.number().int().min(1) }))
+    .optional(),
 });
 
 export async function POST(req: Request) {
@@ -34,19 +39,91 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
     }
 
-    const brand = await prisma.brand.create({
-      data: {
-        name: parsed.data.name,
-        contactName: parsed.data.contactName,
-        contactEmail: parsed.data.contactEmail,
-        contactPhone: parsed.data.contactPhone,
-        loginId: parsed.data.contactEmail,
-        loginPassword: parsed.data.loginPassword,
-        planName: `Via ${agency.name}`,
-        totalCredits: 0,
-        canAssignAgencies: false,
-        canCreateFieldLinks: false,
-      },
+    const grantsInput =
+      parsed.data.taskGrants && parsed.data.taskGrants.length > 0
+        ? parsed.data.taskGrants
+        : (parsed.data.campaignIds ?? []).map((id) => ({ campaignId: id, units: 0 }));
+
+    const allocs =
+      grantsInput.length > 0
+        ? await prisma.agencyAllocation.findMany({
+            where: {
+              agencyId,
+              campaignId: { in: grantsInput.map((g) => g.campaignId) },
+            },
+            include: { campaign: true },
+          })
+        : [];
+
+    const resolvedGrants = grantsInput
+      .map((g) => {
+        const alloc = allocs.find((a) => a.campaignId === g.campaignId);
+        if (!alloc || alloc.allocatedUnits <= 0) return null;
+        const units = g.units > 0 ? Math.min(g.units, alloc.allocatedUnits) : alloc.allocatedUnits;
+        return { alloc, units };
+      })
+      .filter((x): x is NonNullable<typeof x> => x !== null);
+
+    const totalLinkedUnits = resolvedGrants.reduce((sum, g) => sum + g.units, 0);
+
+    const brand = await prisma.$transaction(async (tx) => {
+      const created = await tx.brand.create({
+        data: {
+          name: parsed.data.name,
+          contactName: parsed.data.contactName,
+          contactEmail: parsed.data.contactEmail,
+          contactPhone: parsed.data.contactPhone,
+          loginId: parsed.data.contactEmail,
+          loginPassword: parsed.data.loginPassword,
+          planName: `Via ${agency.name}`,
+          totalCredits: totalLinkedUnits,
+          usedCredits: totalLinkedUnits,
+          canAssignAgencies: false,
+          canCreateFieldLinks: false,
+          accessLevel: "VIEW_ONLY",
+        },
+      });
+
+      for (const { alloc, units } of resolvedGrants) {
+        if (units === alloc.allocatedUnits) {
+          await tx.campaign.update({
+            where: { id: alloc.campaignId },
+            data: { brandId: created.id },
+          });
+        } else {
+          const deducted = await deductAllocationUnits(tx, alloc.id, units);
+          if (!deducted) {
+            throw new Error(`Insufficient units left on ${alloc.campaign.name}`);
+          }
+          await tx.campaign.update({
+            where: { id: alloc.campaignId },
+            data: { totalTarget: { decrement: units } },
+          });
+          const splitCampaign = await tx.campaign.create({
+            data: {
+              name: `${created.name} — ${alloc.campaign.assetType}`,
+              brandId: created.id,
+              assetType: alloc.campaign.assetType,
+              trackingMode: alloc.campaign.trackingMode,
+              totalTarget: units,
+              startDate: alloc.campaign.startDate,
+              endDate: alloc.campaign.endDate,
+              referenceCreativeUrl: alloc.campaign.referenceCreativeUrl,
+              geofenceRadius: alloc.campaign.geofenceRadius,
+              requirePlateOcr: alloc.campaign.requirePlateOcr,
+              createdBy: `${agency.name} (Agency)`,
+            },
+          });
+          await tx.agencyAllocation.create({
+            data: {
+              campaignId: splitCampaign.id,
+              agencyId,
+              allocatedUnits: units,
+            },
+          });
+        }
+      }
+      return created;
     });
 
     await prisma.auditLog.create({

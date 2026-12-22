@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/db";
+import { isAdminAuthenticated } from "@/lib/admin-auth";
 
 const reviewSchema = z.object({
   id: z.string(),
@@ -10,6 +11,9 @@ const reviewSchema = z.object({
 
 export async function PATCH(req: Request) {
   try {
+    if (!(await isAdminAuthenticated())) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
     const body = await req.json();
     const parsed = reviewSchema.safeParse(body);
     if (!parsed.success) {

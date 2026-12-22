@@ -26,8 +26,13 @@ export default async function AdminOverviewPage() {
     }),
   ]);
 
-  const totalCredits = brands.reduce((acc, b) => acc + b.totalCredits, 0);
-  const usedCredits = brands.reduce((acc, b) => acc + b.usedCredits, 0);
+  const brandTotal = brands.reduce((acc, b) => acc + b.totalCredits, 0);
+  const brandUsed = brands.reduce((acc, b) => acc + b.usedCredits, 0);
+  const agencyDirectTotal = campaigns
+    .filter((c) => !c.brandId)
+    .reduce((acc, c) => acc + c.totalTarget, 0);
+  const totalCredits = brandTotal + agencyDirectTotal;
+  const usedCredits = brandUsed + agencyDirectTotal;
   const activeCampaignsCount = campaigns.filter((c) => c.status === "ACTIVE").length;
   const flaggedCount = submissions.filter((s) => s.status === "FLAGGED").length;
   const rejectedCount = submissions.filter((s) => s.status === "REJECTED").length;

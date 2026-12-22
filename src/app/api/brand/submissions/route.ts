@@ -15,6 +15,11 @@ export async function PATCH(req: Request) {
     const brandId = cookieStore.get("nbh_brand_id")?.value;
     if (!brandId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
+    const brand = await prisma.brand.findUnique({ where: { id: brandId } });
+    if (!brand || brand.accessLevel === "VIEW_ONLY") {
+      return NextResponse.json({ error: "Your account is View Only." }, { status: 403 });
+    }
+
     const body = await req.json();
     const parsed = schema.safeParse(body);
     if (!parsed.success) {

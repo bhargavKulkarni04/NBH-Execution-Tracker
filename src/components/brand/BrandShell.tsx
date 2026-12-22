@@ -3,7 +3,8 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { LayoutDashboard, QrCode, Users, Link2, LogOut, Menu, X } from "lucide-react";
+import { LayoutDashboard, QrCode, Users, Link2, ShieldAlert, LogOut, Menu, X } from "lucide-react";
+import { ReadOnlyProvider } from "@/components/ui/ReadOnlyContext";
 import { cn } from "@/lib/utils";
 
 interface BrandShellProps {
@@ -25,13 +26,17 @@ export function BrandShell({
   accessLevel = "EDIT",
   children,
 }: BrandShellProps) {
+  const isViewOnly = accessLevel === "VIEW_ONLY";
   const navItems = [
     { href: "/brand", label: "Overview", icon: LayoutDashboard, exact: true },
-    { href: "/brand/creatives", label: "Creative Generator", icon: QrCode },
-    ...(canAssignAgencies
+    { href: "/brand/queue", label: "Live Proof Feed", icon: ShieldAlert },
+    ...(!isViewOnly
+      ? [{ href: "/brand/creatives", label: "Creative Generator", icon: QrCode }]
+      : []),
+    ...(!isViewOnly && canAssignAgencies
       ? [{ href: "/brand/agencies", label: "Agencies & Forward", icon: Users }]
       : []),
-    ...(canCreateFieldLinks
+    ...(!isViewOnly && canCreateFieldLinks
       ? [{ href: "/brand/links", label: "Field Links", icon: Link2 }]
       : []),
   ];
@@ -161,7 +166,9 @@ export function BrandShell({
               <strong>Read-Only Access:</strong> Super Admin has set your account to <strong>View Only</strong>. You can view campaigns, credits, and proof reports, while creating or editing is disabled.
             </div>
           )}
-          {children}
+          <ReadOnlyProvider isReadOnly={accessLevel === "VIEW_ONLY"}>
+            {children}
+          </ReadOnlyProvider>
         </main>
       </div>
     </div>

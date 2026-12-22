@@ -47,6 +47,7 @@ export default async function AgencyLinksPage() {
           phone: s.phone,
           token: s.token,
           isActive: s.isActive,
+          createdAt: s.createdAt.toISOString(),
         })),
         executors: a.executorLinks.map((e) => ({
           id: e.id,
@@ -56,6 +57,7 @@ export default async function AgencyLinksPage() {
           targetUnits: e.targetUnits,
           uploads: e.submissions.length,
           isActive: e.isActive,
+          createdAt: e.createdAt.toISOString(),
         })),
       }))}
     />

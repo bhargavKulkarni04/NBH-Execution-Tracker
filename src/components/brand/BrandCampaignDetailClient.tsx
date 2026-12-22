@@ -4,8 +4,9 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Download, MapPin, Ban, CheckCircle2, XCircle } from "lucide-react";
-import { Button, Card, StatusBadge } from "@/components/ui/primitives";
+import { Button, Card, Modal, StatusBadge } from "@/components/ui/primitives";
 import { GpsMap } from "@/components/ui/GpsMap";
+import { useReadOnly } from "@/components/ui/ReadOnlyContext";
 import { formatDate, formatDateTime } from "@/lib/utils";
 
 interface CampaignInfo {
@@ -45,6 +46,8 @@ interface SubmissionInfo {
   gpsLat: number;
   gpsLng: number;
   aiScore: number;
+  flags?: string[];
+  rejectionReason?: string | null;
   status: string;
   capturedAt: string;
 }
@@ -61,7 +64,9 @@ export function BrandCampaignDetailClient({
   submissions: SubmissionInfo[];
 }) {
   const router = useRouter();
+  const isViewOnly = useReadOnly();
   const [tab, setTab] = useState<"AGENCIES" | "CODES" | "SUBMISSIONS" | "MAP">("AGENCIES");
+  const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
 
   const voidCode = async (id: string) => {
     const res = await fetch("/api/brand/creatives", {
@@ -224,7 +229,7 @@ export function BrandCampaignDetailClient({
                       {formatDateTime(c.createdAt)}
                     </td>
                     <td className="py-2.5 px-4 text-right">
-                      {c.status === "ISSUED" && (
+                      {!isViewOnly && c.status === "ISSUED" && (
                         <Button variant="ghost" size="sm" onClick={() => voidCode(c.id)} title="Void unused code">
                           <Ban className="w-3.5 h-3.5 text-[#DC2626]" />
                         </Button>
@@ -250,7 +255,8 @@ export function BrandCampaignDetailClient({
                 <img
                   src={s.imageUrl}
                   alt={s.unitLabel}
-                  className="w-full h-44 object-cover border-b border-[#E4E4E7]"
+                  onClick={() => setLightboxUrl(s.imageUrl)}
+                  className="w-full h-48 object-contain bg-zinc-950 border-b border-[#E4E4E7] cursor-pointer hover:opacity-95"
                 />
                 <div className="p-3.5 space-y-1.5 text-xs">
                   <div className="flex items-center justify-between">
@@ -260,10 +266,15 @@ export function BrandCampaignDetailClient({
                   <p className="text-[11px] text-[#52525B]">
                     {s.agencyName} · {s.executorName}
                   </p>
+                  {((s.flags && s.flags.length > 0) || s.rejectionReason) && (
+                    <p className="text-[11px] text-[#52525B] bg-[#FAFAFA] border border-[#E4E4E7] rounded px-2 py-1">
+                      {s.rejectionReason || s.flags?.join(" · ")}
+                    </p>
+                  )}
                   <p className="text-[11px] font-mono-tabular text-[#52525B]">
                     AI {s.aiScore}% · {formatDateTime(s.capturedAt)}
                   </p>
-                  {s.status === "FLAGGED" && (
+                  {!isViewOnly && s.status === "FLAGGED" && (
                     <div className="flex items-center gap-2 pt-2 border-t border-[#E4E4E7]">
                       <Button
                         variant="success"
@@ -306,6 +317,21 @@ export function BrandCampaignDetailClient({
           />
         </Card>
       )}
+
+      <Modal
+        open={!!lightboxUrl}
+        onClose={() => setLightboxUrl(null)}
+        title="Full Proof Photo"
+        maxWidth="max-w-4xl"
+      >
+        {lightboxUrl && (
+          <img
+            src={lightboxUrl}
+            alt="Full Proof"
+            className="w-full max-h-[80vh] object-contain rounded-lg bg-zinc-950"
+          />
+        )}
+      </Modal>
     </div>
   );
 }
