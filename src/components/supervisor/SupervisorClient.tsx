@@ -85,6 +85,12 @@ export function SupervisorClient({
   };
 
   const toggleExecutor = async (id: string) => {
+    await fetch("/api/agency/links", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ type: "EXECUTOR", id, supervisorLinkId }),
+    });
+    router.refresh();
     if (busyId) return;
     setBusyId(id);
     try {
