@@ -146,6 +146,12 @@ export async function PATCH(req: Request) {
     if (!alloc) {
       return NextResponse.json({ error: "Campaign not assigned to this Agency" }, { status: 404 });
     }
+    if (alloc.campaign.brandId) {
+      return NextResponse.json(
+        { error: "This campaign already belongs to a Brand and is locked for Agency reassignment." },
+        { status: 403 }
+      );
+    }
 
     let resolvedBrand = brandId
       ? await prisma.brand.findUnique({ where: { id: brandId } })

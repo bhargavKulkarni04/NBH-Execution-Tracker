@@ -20,7 +20,7 @@ export default async function ExecutorPage({
           campaign: { include: { brand: true } },
         },
       },
-      submissions: { orderBy: { capturedAt: "desc" } },
+      _count: { select: { submissions: true } },
     },
   });
 
@@ -35,15 +35,7 @@ export default async function ExecutorPage({
       assetType={exec.allocation.campaign.assetType}
       referenceCreativeUrl={exec.allocation.campaign.referenceCreativeUrl}
       targetUnits={exec.targetUnits}
-      uploadedCount={exec.submissions.length}
-      recentSubmissions={exec.submissions.slice(0, 10).map((s) => ({
-        id: s.id,
-        code: s.assetIdentifier ?? "—",
-        status: s.status,
-        rejectionReason: s.rejectionReason,
-        imageUrl: s.imageUrl,
-        capturedAt: s.capturedAt.toISOString(),
-      }))}
+      uploadedCount={exec._count.submissions}
     />
   );
 }

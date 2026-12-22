@@ -32,7 +32,7 @@ export default async function AgencyBrandsPage() {
     <AgencyBrandsClient
       agencyName={agency.name}
       allottedTasks={agency.allocations
-        .filter((a) => a.allocatedUnits > 0)
+        .filter((a) => a.allocatedUnits > 0 && !a.campaign.brandId)
         .map((a) => ({
           campaignId: a.campaignId,
           name: a.campaign.name,

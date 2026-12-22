@@ -60,16 +60,32 @@ export async function POST(req: Request) {
       );
     }
 
-    const agency = await prisma.agency.create({
-      data: {
-        name: d.agencyName,
-        pocName: d.pocName,
-        pocPhone: d.pocPhone,
-        pocEmail: d.pocEmail || `${d.pocPhone.replace(/\D/g, "")}@agency.local`,
-        city: d.city,
-        status: "ACTIVE",
-      },
+    const normalizedEmail = d.pocEmail ? d.pocEmail.trim() : "";
+    const existingAgency = await prisma.agency.findFirst({
+      where: normalizedEmail
+        ? {
+            OR: [
+              { loginId: { equals: normalizedEmail, mode: "insensitive" } },
+              { pocEmail: { equals: normalizedEmail, mode: "insensitive" } },
+              { pocPhone: d.pocPhone.trim() },
+            ],
+          }
+        : { pocPhone: d.pocPhone.trim() },
     });
+
+    const agency =
+      existingAgency ??
+      (await prisma.agency.create({
+        data: {
+          name: d.agencyName,
+          pocName: d.pocName,
+          pocPhone: d.pocPhone,
+          pocEmail: normalizedEmail || `${d.pocPhone.replace(/\D/g, "")}@agency.local`,
+          loginId: normalizedEmail || d.pocPhone.trim(),
+          city: d.city,
+          status: "ACTIVE",
+        },
+      }));
 
     const allocation = await prisma.agencyAllocation.create({
       data: {

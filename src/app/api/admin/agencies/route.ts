@@ -63,6 +63,24 @@ export async function POST(req: Request) {
     }
 
     const d = parsed.data;
+    const normalizedLogin = (d.loginId || d.pocEmail).trim();
+    const existingAgency = await prisma.agency.findFirst({
+      where: {
+        OR: [
+          { loginId: { equals: normalizedLogin, mode: "insensitive" } },
+          { pocEmail: { equals: d.pocEmail.trim(), mode: "insensitive" } },
+        ],
+      },
+    });
+    if (existingAgency) {
+      return NextResponse.json(
+        {
+          error: `Agency "${existingAgency.name}" already exists with this email/login ID. Edit or assign that agency instead.`,
+        },
+        { status: 409 }
+      );
+    }
+
     const grants = d.assetGrants ?? [];
     const computedTotal =
       grants.length > 0

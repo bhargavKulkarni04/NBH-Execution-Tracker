@@ -58,7 +58,8 @@ export async function POST(req: Request) {
     const resolvedGrants = grantsInput
       .map((g) => {
         const alloc = allocs.find((a) => a.campaignId === g.campaignId);
-        if (!alloc || alloc.allocatedUnits <= 0) return null;
+        // Only unassigned (NBH Direct) tasks can be attached to a Client Brand
+        if (!alloc || alloc.allocatedUnits <= 0 || alloc.campaign.brandId) return null;
         const units = g.units > 0 ? Math.min(g.units, alloc.allocatedUnits) : alloc.allocatedUnits;
         return { alloc, units };
       })

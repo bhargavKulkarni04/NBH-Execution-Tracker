@@ -116,7 +116,9 @@ Return ONLY valid JSON:
       isIndoorMismatch: parsed.isIndoorMismatch === true,
       adVisible: parsed.adVisible !== false,
       plateNumber,
-      confidence: Number(parsed.confidence) || 85,
+      confidence: Number.isFinite(Number(parsed.confidence))
+        ? Math.max(0, Math.min(100, Math.round(Number(parsed.confidence))))
+        : 50,
       notes: String(parsed.notes || ""),
       aiConfigured: true,
     };
@@ -148,7 +150,7 @@ export async function POST(req: Request) {
       where: { token },
       include: {
         allocation: { include: { campaign: { include: { brand: true } } } },
-        submissions: true,
+        _count: { select: { submissions: true } },
       },
     });
 
@@ -156,7 +158,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Executor link is invalid or revoked" }, { status: 403 });
     }
 
-    if (exec.submissions.length >= exec.targetUnits) {
+    if (exec._count.submissions >= exec.targetUnits) {
       return NextResponse.json(
         { error: `Target limit reached (${exec.targetUnits}/${exec.targetUnits} uploaded).` },
         { status: 403 }
@@ -327,7 +329,7 @@ export async function POST(req: Request) {
       }
     });
 
-    return NextResponse.json({ ok: true, submission }, { status: 201 });
+    return NextResponse.json({ ok: true, id: submission.id }, { status: 201 });
   } catch (err) {
     console.error(err);
     return NextResponse.json({ error: "Capture upload failed" }, { status: 500 });

@@ -59,29 +59,47 @@ export default async function AgencyOverviewPage() {
     .sort((a, b) => new Date(b.capturedAt).getTime() - new Date(a.capturedAt).getTime())
     .slice(0, 8);
 
+  const totalAllocatedUnits = agency.allocations.reduce((s, a) => s + a.allocatedUnits, 0);
+  const effectiveTotalCredits = agency.totalCredits > 0 ? agency.totalCredits : totalAllocatedUnits;
+  const effectiveRemaining =
+    agency.totalCredits > 0
+      ? Math.max(0, agency.totalCredits - agency.usedCredits)
+      : totalAllocatedUnits;
+
   return (
     <AgencyOverviewClient
       agencyName={agency.name}
-      totalCredits={agency.totalCredits}
-      remainingCredits={Math.max(0, agency.totalCredits - agency.usedCredits)}
+      totalCredits={effectiveTotalCredits}
+      remainingCredits={effectiveRemaining}
       assetTypes={assetTypesList.map((a) => a.name)}
       brands={selectableBrands.map((b) => ({ id: b.id, name: b.name }))}
       canWorkWithBrands={agency.canWorkWithBrands}
       canCreateFieldLinks={agency.canCreateFieldLinks}
       flaggedSubmissions={flaggedSubmissions}
-      campaigns={agency.allocations.map((a) => ({
-        id: a.campaign.id,
-        name: a.campaign.name,
-        brandId: a.campaign.brandId,
-        brandName: a.campaign.brand?.name ?? "Unassigned",
-        assetType: a.campaign.assetType,
-        allocatedUnits: a.allocatedUnits,
-        codesIssued: a.campaign.creativeCodes.length,
-        uploadsCount: a.executorLinks.reduce((s, e) => s + e.submissions.length, 0),
-        startDate: a.campaign.startDate.toISOString(),
-        endDate: a.campaign.endDate.toISOString(),
-        status: a.campaign.status,
-      }))}
+      campaigns={agency.allocations.map((a) => {
+        const subs = a.executorLinks.flatMap((e) => e.submissions);
+        const verifiedCount = subs.filter(
+          (s) => s.status === "APPROVED" || s.status === "AUTO_APPROVED"
+        ).length;
+        const flaggedCount = subs.filter((s) => s.status === "FLAGGED").length;
+        const rejectedCount = subs.filter((s) => s.status === "REJECTED").length;
+        return {
+          id: a.campaign.id,
+          name: a.campaign.name,
+          brandId: a.campaign.brandId,
+          brandName: a.campaign.brand?.name ?? "Unassigned",
+          assetType: a.campaign.assetType,
+          allocatedUnits: a.allocatedUnits,
+          codesIssued: a.campaign.creativeCodes.length,
+          uploadsCount: subs.length,
+          verifiedCount,
+          flaggedCount,
+          rejectedCount,
+          startDate: a.campaign.startDate.toISOString(),
+          endDate: a.campaign.endDate.toISOString(),
+          status: a.campaign.status,
+        };
+      })}
     />
   );
 }

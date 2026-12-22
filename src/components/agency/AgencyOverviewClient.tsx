@@ -17,6 +17,9 @@ interface CampaignRow {
   allocatedUnits: number;
   codesIssued: number;
   uploadsCount: number;
+  verifiedCount?: number;
+  flaggedCount?: number;
+  rejectedCount?: number;
   startDate: string;
   endDate: string;
   status: string;
@@ -363,18 +366,18 @@ export function AgencyOverviewClient({
                     <td className="py-3 px-3 font-medium text-[#18181B]">
                       <div className="flex items-center gap-2">
                         <span>{c.brandName}</span>
-                        {canWorkWithBrands && !isViewOnly && (
+                        {!c.brandId && canWorkWithBrands && !isViewOnly && (
                           <button
                             type="button"
                             onClick={() => {
                               setAssignCamp(c);
-                              setAssignBrandId(c.brandId ?? "");
+                              setAssignBrandId("");
                               setError("");
                             }}
                             className="text-[11px] font-semibold text-[#FD3752] hover:underline cursor-pointer inline-flex items-center gap-0.5"
                           >
                             <Building2 className="w-3 h-3" />
-                            {c.brandId ? "Change" : "Assign Brand"}
+                            Assign Brand
                           </button>
                         )}
                       </div>
@@ -384,8 +387,20 @@ export function AgencyOverviewClient({
                       {c.allocatedUnits.toLocaleString()}
                     </td>
                     <td className="py-3 px-3 font-mono-tabular">{c.codesIssued}</td>
-                    <td className="py-3 px-3 font-mono-tabular text-[#15803D] font-semibold">
-                      {c.uploadsCount}
+                    <td className="py-3 px-3 font-mono-tabular">
+                      <span className="font-semibold text-[#15803D]">
+                        {c.verifiedCount ?? 0}/{c.allocatedUnits}
+                      </span>
+                      {(c.flaggedCount ?? 0) > 0 && (
+                        <span className="ml-1.5 px-1.5 py-0.5 rounded bg-[#FEF3C7] text-[#B45309] text-[10px] font-semibold">
+                          {c.flaggedCount} flagged
+                        </span>
+                      )}
+                      {(c.rejectedCount ?? 0) > 0 && (
+                        <span className="ml-1.5 px-1.5 py-0.5 rounded bg-[#FEE2E2] text-[#DC2626] text-[10px] font-semibold">
+                          {c.rejectedCount} rejected
+                        </span>
+                      )}
                     </td>
                     <td className="py-3 px-3 font-mono-tabular text-[#52525B]">
                       {formatDate(c.startDate)} – {formatDate(c.endDate)}
