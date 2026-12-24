@@ -11,31 +11,42 @@ export default async function AgencySubAssignPage() {
   const agencyId = cookieStore.get("nbh_agency_id")?.value;
   if (!agencyId) redirect("/agency-login");
 
-  const [agency, otherAgencies] = await Promise.all([
-    prisma.agency.findUnique({
-      where: { id: agencyId },
-      include: {
-        allocations: {
-          include: {
-            campaign: {
-              include: {
-                brand: true,
-                allocations: { include: { agency: true } },
-              },
+  const agency = await prisma.agency.findUnique({
+    where: { id: agencyId },
+    include: {
+      allocations: {
+        include: {
+          campaign: {
+            include: {
+              brand: true,
+              allocations: { include: { agency: true } },
             },
           },
-          orderBy: { createdAt: "desc" },
         },
+        orderBy: { createdAt: "desc" },
       },
-    }),
-    prisma.agency.findMany({
-      where: { id: { not: agencyId }, status: "ACTIVE" },
-      orderBy: { name: "asc" },
-    }),
-  ]);
+    },
+  });
 
   if (!agency || agency.status !== "ACTIVE") redirect("/agency-login");
   if (!agency.canSubAssignAgencies) redirect("/agency");
+
+  // Only show partner agencies already linked to this agency's campaigns (no global agency leak)
+  const partnerMap = new Map<string, { id: string; name: string; city: string }>();
+  for (const a of agency.allocations) {
+    for (const other of a.campaign.allocations) {
+      if (other.agencyId !== agencyId && other.agency.status === "ACTIVE") {
+        partnerMap.set(other.agency.id, {
+          id: other.agency.id,
+          name: other.agency.name,
+          city: other.agency.city,
+        });
+      }
+    }
+  }
+  const otherAgencies = Array.from(partnerMap.values()).sort((a, b) =>
+    a.name.localeCompare(b.name)
+  );
 
   return (
     <AgencySubAssignClient

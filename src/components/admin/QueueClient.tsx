@@ -229,26 +229,6 @@ export function QueueClient({
                     {activeItem.brandName} → {activeItem.campaignName} ({activeItem.assetType})
                   </p>
                 </div>
-                {!readOnly && (
-                  <div className="flex items-center gap-2 shrink-0">
-                    <Button
-                      variant="success"
-                      size="sm"
-                      disabled={submitting}
-                      onClick={() => handleDecision("APPROVED")}
-                    >
-                      <CheckCircle2 className="w-3.5 h-3.5" /> Approve
-                    </Button>
-                    <Button
-                      variant="danger"
-                      size="sm"
-                      disabled={submitting}
-                      onClick={() => setRejectModalOpen(true)}
-                    >
-                      <XCircle className="w-3.5 h-3.5" /> Reject
-                    </Button>
-                  </div>
-                )}
               </div>
 
               {/* Flags Banner */}

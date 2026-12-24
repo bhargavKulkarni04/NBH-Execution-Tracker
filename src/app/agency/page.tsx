@@ -61,16 +61,13 @@ export default async function AgencyOverviewPage() {
 
   const totalAllocatedUnits = agency.allocations.reduce((s, a) => s + a.allocatedUnits, 0);
   const effectiveTotalCredits = agency.totalCredits > 0 ? agency.totalCredits : totalAllocatedUnits;
-  const effectiveRemaining =
-    agency.totalCredits > 0
-      ? Math.max(0, agency.totalCredits - agency.usedCredits)
-      : totalAllocatedUnits;
+  const unspentAgencyCredits = Math.max(0, agency.totalCredits - agency.usedCredits);
 
   return (
     <AgencyOverviewClient
       agencyName={agency.name}
       totalCredits={effectiveTotalCredits}
-      remainingCredits={effectiveRemaining}
+      remainingCredits={unspentAgencyCredits}
       assetTypes={assetTypesList.map((a) => a.name)}
       brands={selectableBrands.map((b) => ({ id: b.id, name: b.name }))}
       canWorkWithBrands={agency.canWorkWithBrands}

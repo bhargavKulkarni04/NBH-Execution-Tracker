@@ -232,26 +232,32 @@ export async function POST(req: Request) {
             status = "REJECTED";
             rejectionReason = `AI Auto-Rejected: ${aiResult.notes || `Expected outdoor ${campaign.assetType}`}`;
           } else {
-            // 2. Review (FLAGGED) conditions
             if (!aiResult.assetMatch) {
               flags.push(`Asset Type Mismatch (Expected ${campaign.assetType})`);
-              status = "FLAGGED";
+              status = "REJECTED";
+              rejectionReason = `AI Auto-Rejected: Asset mismatch (expected ${campaign.assetType}).`;
             }
             if (aiResult.isIndoorMismatch) {
               flags.push(`Indoor Environment Detected for ${campaign.assetType}`);
-              status = "FLAGGED";
+              status = "REJECTED";
+              rejectionReason = rejectionReason || `AI Auto-Rejected: Indoor environment detected for ${campaign.assetType}.`;
             }
             if (!aiResult.adVisible) {
               flags.push(`Ad not clearly visible: ${aiResult.notes}`);
-              status = "FLAGGED";
+              status = "REJECTED";
+              rejectionReason = rejectionReason || `AI Auto-Rejected: ${aiResult.notes || "Ad not clearly visible."}`;
             }
-            if (!resolvedCode) {
+            const campaignHasCodes =
+              (await prisma.creativeCode.count({ where: { campaignId: campaign.id } })) > 0;
+            if (campaignHasCodes && !resolvedCode) {
               flags.push("AI could not read unique code from poster");
-              status = "FLAGGED";
+              status = "REJECTED";
+              rejectionReason = rejectionReason || "AI Auto-Rejected: Unique tracking code not readable.";
             }
-            if (aiScore < 80 && status === "AUTO_APPROVED") {
+            if (aiScore < 75 && status === "AUTO_APPROVED") {
               flags.push(`Low AI Confidence (${aiScore}%)`);
-              status = "FLAGGED";
+              status = "REJECTED";
+              rejectionReason = `AI Auto-Rejected: Low AI confidence (${aiScore}%).`;
             }
           }
 
@@ -286,7 +292,8 @@ export async function POST(req: Request) {
 
         if (Number(gpsAccuracy) > 250 && status !== "REJECTED") {
           flags.push(`Low GPS Accuracy (±${Math.round(Number(gpsAccuracy))}m)`);
-          status = "FLAGGED";
+          status = "REJECTED";
+          rejectionReason = `Auto-Rejected: Low GPS Accuracy (±${Math.round(Number(gpsAccuracy))}m).`;
         }
 
         if (resolvedCode) {
@@ -295,7 +302,8 @@ export async function POST(req: Request) {
           });
           if (!codeRecord || codeRecord.campaignId !== campaign.id) {
             flags.push(`Unrecognized Code: ${resolvedCode}`);
-            if (status !== "REJECTED") status = "FLAGGED";
+            status = "REJECTED";
+            rejectionReason = rejectionReason || `Auto-Rejected: Unrecognized code ${resolvedCode}.`;
           } else if (codeRecord.status === "USED") {
             flags.push(`Duplicate Code Already Used: ${resolvedCode}`);
             status = "REJECTED";

@@ -15,26 +15,16 @@ export default async function AgencyLayout({
   const agencyId = cookieStore.get("nbh_agency_id")?.value;
   if (!agencyId) redirect("/agency-login");
 
-  const [agency, allocAgg] = await Promise.all([
-    prisma.agency.findUnique({ where: { id: agencyId } }),
-    prisma.agencyAllocation.aggregate({
-      where: { agencyId },
-      _sum: { allocatedUnits: true },
-    }),
-  ]);
+  const agency = await prisma.agency.findUnique({ where: { id: agencyId } });
   if (!agency || agency.status !== "ACTIVE") redirect("/agency-login");
 
-  const allocatedTotal = allocAgg._sum.allocatedUnits ?? 0;
-  const effectiveCredits =
-    agency.totalCredits > 0
-      ? Math.max(0, agency.totalCredits - agency.usedCredits)
-      : allocatedTotal;
+  const unspentCredits = Math.max(0, agency.totalCredits - agency.usedCredits);
 
   return (
     <AgencyShell
       agencyName={agency.name}
       pocEmail={agency.pocEmail}
-      remainingCredits={effectiveCredits}
+      remainingCredits={unspentCredits}
       canWorkWithBrands={agency.canWorkWithBrands}
       canSubAssignAgencies={agency.canSubAssignAgencies}
       canCreateFieldLinks={agency.canCreateFieldLinks}

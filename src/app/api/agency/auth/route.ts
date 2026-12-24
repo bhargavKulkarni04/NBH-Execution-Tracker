@@ -13,11 +13,15 @@ export async function POST(req: Request) {
 
     const agency = await prisma.agency.findFirst({
       where: {
-        OR: [{ loginId }, { pocEmail: loginId }, { pocPhone: loginId }],
+        OR: [
+          { loginId: { equals: loginId, mode: "insensitive" } },
+          { pocEmail: { equals: loginId, mode: "insensitive" } },
+          { pocPhone: loginId },
+        ],
       },
     });
 
-    if (!agency || (agency.loginPassword && agency.loginPassword !== password)) {
+    if (!agency || !agency.loginPassword || agency.loginPassword !== password) {
       return NextResponse.json({ error: "Invalid Agency credentials" }, { status: 401 });
     }
 

@@ -16,7 +16,10 @@ export async function POST(req: Request) {
 
     const brand = await prisma.brand.findFirst({
       where: {
-        OR: [{ loginId }, { contactEmail: loginId }],
+        OR: [
+          { loginId: { equals: loginId, mode: "insensitive" } },
+          { contactEmail: { equals: loginId, mode: "insensitive" } },
+        ],
       },
     });
 

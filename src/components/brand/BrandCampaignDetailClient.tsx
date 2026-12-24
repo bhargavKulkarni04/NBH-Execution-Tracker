@@ -274,26 +274,6 @@ export function BrandCampaignDetailClient({
                   <p className="text-[11px] font-mono-tabular text-[#52525B]">
                     AI {s.aiScore}% · {formatDateTime(s.capturedAt)}
                   </p>
-                  {!isViewOnly && s.status === "FLAGGED" && (
-                    <div className="flex items-center gap-2 pt-2 border-t border-[#E4E4E7]">
-                      <Button
-                        variant="success"
-                        size="sm"
-                        className="flex-1"
-                        onClick={() => reviewSubmission(s.id, "APPROVED")}
-                      >
-                        <CheckCircle2 className="w-3.5 h-3.5" /> Approve
-                      </Button>
-                      <Button
-                        variant="danger"
-                        size="sm"
-                        className="flex-1"
-                        onClick={() => reviewSubmission(s.id, "REJECTED")}
-                      >
-                        <XCircle className="w-3.5 h-3.5" /> Reject
-                      </Button>
-                    </div>
-                  )}
                 </div>
               </Card>
             ))
